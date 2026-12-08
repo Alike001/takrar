@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+:root {
+  --parchment: #f7f1e3;
+  --paper: #fffaf0;
+  --ink: #1d2a26;
+  --muted: #6b746f;
+  --green: #0f3d33;
+  --green-soft: #dfe9e3;
+  --gold: #c8a24a;
+  --gold-soft: #f3e6c2;
+}
+
+@theme inline {
+  --color-parchment: var(--parchment);
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-green: var(--green);
+  --color-green-soft: var(--green-soft);
+  --color-gold: var(--gold);
+  --color-gold-soft: var(--gold-soft);
+  --font-sans: var(--font-sans);
+  --font-display: var(--font-display);
+  --font-quran: var(--font-quran);
+}
+
+body {
+  background: var(--parchment);
+  color: var(--ink);
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+.quran {
+  font-family: var(--font-quran), "Amiri Quran", serif;
+  direction: rtl;
+}
+
+/* The word the reciter is saying right now */
+@keyframes glow {
+  from { box-shadow: 0 0 0 0 rgb(200 162 74 / 0.55); }
+  to { box-shadow: 0 0 0 10px rgb(200 162 74 / 0); }
+}
+.word-live {
+  animation: glow 0.9s ease-out infinite;
+}

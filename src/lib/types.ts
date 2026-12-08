@@ -1,0 +1,33 @@
+export type Word = {
+  position: number; // 1-based, matches the audio segment word index
+  text: string; // Uthmani script
+  meaning: string; // word-by-word English
+};
+
+export type VersePayload = {
+  verseKey: string;
+  chapter: number;
+  verseNumber: number;
+  page: number;
+  juz: number;
+  words: Word[];
+  translation: string;
+  audioUrl: string;
+  /** The reciter actually used (falls back when one lacks this surah). */
+  reciterUsed: number;
+  /** Verse start and end, in ms from the start of the chapter audio file. */
+  from: number;
+  to: number;
+  /** [wordPosition, startMs, endMs] for each word, or [] when not available. */
+  segments: [number, number, number][];
+};
+
+export type Chapter = {
+  id: number;
+  name: string;
+  arabic: string;
+  meaning: string;
+  verses: number;
+};
+
+export type Reciter = { id: number; name: string; style: string };

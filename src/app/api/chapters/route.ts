@@ -1,0 +1,29 @@
+import { qf } from "@/lib/qf";
+import type { Chapter } from "@/lib/types";
+
+type QfChapters = {
+  chapters: {
+    id: number;
+    name_simple: string;
+    name_arabic: string;
+    verses_count: number;
+    translated_name: { name: string };
+  }[];
+};
+
+export async function GET() {
+  try {
+    const { chapters } = await qf<QfChapters>("/chapters");
+    const list: Chapter[] = chapters.map((c) => ({
+      id: c.id,
+      name: c.name_simple,
+      arabic: c.name_arabic,
+      meaning: c.translated_name.name,
+      verses: c.verses_count,
+    }));
+    return Response.json(list);
+  } catch (error) {
+    console.error(error);
+    return Response.json({ error: "Could not load surahs." }, { status: 502 });
+  }
+}
