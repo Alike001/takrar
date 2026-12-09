@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { qf } from "@/lib/qf";
 import type { Chapter } from "@/lib/types";
 
@@ -12,6 +13,8 @@ type QfChapters = {
 };
 
 export async function GET() {
+  // Fetch from the Quran Foundation per request, not at build time.
+  await connection();
   try {
     const { chapters } = await qf<QfChapters>("/chapters");
     const list: Chapter[] = chapters.map((c) => ({

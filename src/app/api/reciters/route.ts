@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { qf } from "@/lib/qf";
 import type { Reciter } from "@/lib/types";
 
@@ -6,6 +7,8 @@ type QfReciters = {
 };
 
 export async function GET() {
+  // Fetch from the Quran Foundation per request, not at build time.
+  await connection();
   try {
     const { reciters } = await qf<QfReciters>("/resources/chapter_reciters");
     const list: Reciter[] = reciters
