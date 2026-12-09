@@ -3,6 +3,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Chapter, Reciter, VersePayload } from "@/lib/types";
 import { useLoopPlayer } from "@/lib/useLoopPlayer";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Languages,
+  Play,
+  Share2,
+  SlidersHorizontal,
+  Square,
+  X,
+} from "lucide-react";
 
 const REPEAT_OPTIONS = [3, 5, 10, Infinity];
 const GAP_OPTIONS = [0, 1000, 2000];
@@ -31,6 +42,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
   const [gapMs, setGapMs] = useState(1000);
   const [rate, setRate] = useState(1);
   const [showMeaning, setShowMeaning] = useState(true);
+  const [showSettings, setShowSettings] = useState(false);
   const [copied, setCopied] = useState(false);
   // Words from a shared link, applied once when that ayah first loads.
   const sharedWords = useRef(start.words);
@@ -129,7 +141,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
   };
 
   const share = async () => {
-    const url = new URL(window.location.origin);
+    const url = new URL("/loop", window.location.origin);
     url.searchParams.set("v", verseKey);
     url.searchParams.set("r", String(reciter));
     if (selection) {
@@ -158,7 +170,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
         <label className="col-span-2 flex flex-col gap-1 text-sm sm:col-span-1">
           <span className="text-muted">Surah</span>
           <select
-            className="rounded-xl border border-green/15 bg-paper px-3 py-2.5"
+            className="min-h-11 rounded-xl border border-green/15 bg-paper px-3"
             value={chapterNo}
             onChange={(e) => goTo(`${e.target.value}:1`)}
           >
@@ -175,14 +187,14 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
           <div className="flex items-center gap-1">
             <button
               aria-label="Previous ayah"
-              className="rounded-lg px-2 py-2 text-green hover:bg-green-soft disabled:opacity-30"
+              className="flex h-11 w-11 items-center justify-center rounded-xl text-green hover:bg-green-soft disabled:opacity-30"
               disabled={ayahNo <= 1}
               onClick={() => goTo(`${chapterNo}:${ayahNo - 1}`)}
             >
-              ‹
+              <ChevronLeft className="h-5 w-5" />
             </button>
             <select
-              className="w-20 rounded-xl border border-green/15 bg-paper px-3 py-2.5"
+              className="min-h-11 w-20 rounded-xl border border-green/15 bg-paper px-3"
               value={ayahNo}
               onChange={(e) => goTo(`${chapterNo}:${e.target.value}`)}
             >
@@ -194,18 +206,18 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
             </select>
             <button
               aria-label="Next ayah"
-              className="rounded-lg px-2 py-2 text-green hover:bg-green-soft disabled:opacity-30"
+              className="flex h-11 w-11 items-center justify-center rounded-xl text-green hover:bg-green-soft disabled:opacity-30"
               disabled={!!chapter && ayahNo >= chapter.verses}
               onClick={() => goTo(`${chapterNo}:${ayahNo + 1}`)}
             >
-              ›
+              <ChevronRight className="h-5 w-5" />
             </button>
           </div>
         </label>
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-muted">Reciter</span>
           <select
-            className="rounded-xl border border-green/15 bg-paper px-3 py-2.5"
+            className="min-h-11 rounded-xl border border-green/15 bg-paper px-3"
             value={reciter}
             onChange={(e) => {
               player.stop();
@@ -224,7 +236,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
       </section>
 
       {/* The ayah */}
-      <section className="rounded-3xl border border-gold/30 bg-paper p-5 shadow-sm sm:p-8">
+      <section className="frame-illuminated rounded-[28px] bg-paper p-5 shadow-sm sm:p-8">
         <div className="mb-4 flex items-center justify-between text-sm text-muted">
           <span>
             {chapter?.name ?? "Surah"} · {verseKey}
@@ -249,17 +261,19 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
                   <button
                     key={w.position}
                     onClick={() => tapWord(w.position)}
+                    aria-pressed={selected}
+                    aria-label={`Word ${w.position}: ${w.meaning}`}
                     className={[
-                      "flex flex-col items-center rounded-2xl px-2 py-1 transition-colors",
+                      "flex min-h-11 flex-col items-center rounded-2xl px-2 py-1 transition-colors duration-200",
                       selected ? "bg-gold-soft" : "hover:bg-green-soft/60",
                       live ? "word-live bg-gold text-paper" : "",
                     ].join(" ")}
                   >
-                    <span className="text-3xl sm:text-4xl">{w.text}</span>
+                    <span className="block text-3xl leading-[2.1] sm:text-4xl">{w.text}</span>
                     {showMeaning && (
                       <span
                         dir="ltr"
-                        className={`mt-1 max-w-28 font-sans text-xs ${live ? "text-paper" : "text-muted"}`}
+                        className={`max-w-28 pb-1 font-sans text-xs leading-tight ${live ? "text-paper" : "text-muted"}`}
                       >
                         {w.meaning}
                       </span>
@@ -289,78 +303,95 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
               ? `Looping ${range?.label}. Tap a word to start a new selection.`
               : "Tap the first word of the hard part, then the last word."}
         {selection && (
-          <button className="ml-2 text-green underline" onClick={() => setSelection(null)}>
-            Clear
+          <button
+            className="ml-2 inline-flex min-h-11 items-center gap-1 text-green underline"
+            onClick={() => setSelection(null)}
+          >
+            <X className="h-4 w-4" /> Clear
           </button>
         )}
       </p>
 
-      {/* Loop controls */}
-      <section className="rounded-3xl bg-green p-5 text-paper sm:p-6">
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Chips
-            label="Repeat"
-            options={REPEAT_OPTIONS}
-            value={repeats}
-            format={(n) => (n === Infinity ? "∞" : `${n}×`)}
-            onChange={setRepeats}
-          />
-          <Chips
-            label="Pause"
-            options={GAP_OPTIONS}
-            value={gapMs}
-            format={(n) => (n === 0 ? "None" : `${n / 1000}s`)}
-            onChange={setGapMs}
-          />
-          <Chips
-            label="Speed"
-            options={RATE_OPTIONS}
-            value={rate}
-            format={(n) => (n === 1 ? "Normal" : "Slow")}
-            onChange={setRate}
-          />
-        </div>
+      {/* Loop controls: a compact dock that stays in reach of the thumb */}
+      <section className="pattern-night sticky bottom-3 z-20 rounded-[28px] p-3 text-paper shadow-2xl shadow-black/25 sm:p-4">
+        {showSettings && (
+          <div id="loop-settings" className="mb-3 grid gap-4 border-b border-paper/10 px-1 pb-4 sm:grid-cols-3">
+            <Chips
+              label="Repeat"
+              options={REPEAT_OPTIONS}
+              value={repeats}
+              format={(n) => (n === Infinity ? "∞" : `${n}×`)}
+              onChange={setRepeats}
+            />
+            <Chips
+              label="Pause"
+              options={GAP_OPTIONS}
+              value={gapMs}
+              format={(n) => (n === 0 ? "None" : `${n / 1000}s`)}
+              onChange={setGapMs}
+            />
+            <Chips
+              label="Speed"
+              options={RATE_OPTIONS}
+              value={rate}
+              format={(n) => (n === 1 ? "Normal" : "Slow")}
+              onChange={setRate}
+            />
+            <button
+              onClick={() => setShowMeaning((s) => !s)}
+              aria-pressed={showMeaning}
+              className="flex min-h-11 items-center gap-2 justify-self-start rounded-full border border-paper/30 px-4 text-sm hover:bg-paper/10 sm:col-span-3"
+            >
+              <Languages className="h-4 w-4" /> {showMeaning ? "Hide word meanings" : "Show word meanings"}
+            </button>
+          </div>
+        )}
 
-        <div className="mt-5 flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-2">
           {player.playing ? (
             <button
               onClick={player.stop}
-              className="rounded-full bg-paper px-6 py-3 font-semibold text-green"
+              className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-paper px-5 font-semibold text-green sm:flex-none"
             >
-              Stop
+              <Square className="h-4 w-4" /> Stop
+              <span className="font-normal tabular-nums text-muted" aria-live="polite">
+                {player.loading
+                  ? "· loading"
+                  : `· ${player.round}${repeats === Infinity ? "" : `/${repeats}`}`}
+              </span>
             </button>
           ) : (
             <button
               onClick={startLoop}
               disabled={!verse}
-              className="rounded-full bg-gold px-6 py-3 font-semibold text-green disabled:opacity-50"
+              className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-gold px-5 font-semibold text-night transition-colors hover:bg-gold-soft disabled:opacity-50 sm:flex-none"
             >
-              ▶ Loop {range?.label ?? ""}
+              <Play className="h-4 w-4" /> Loop {range?.label ?? ""}
             </button>
           )}
-          {player.playing && (
-            <span className="text-sm text-paper/80">
-              {player.loading
-                ? "Loading audio…"
-                : `Repeat ${player.round}${repeats === Infinity ? "" : ` of ${repeats}`}`}
+          <button
+            onClick={() => setShowSettings((s) => !s)}
+            aria-expanded={showSettings}
+            aria-controls="loop-settings"
+            aria-label="Loop settings"
+            className="flex min-h-12 items-center gap-2 rounded-full border border-paper/25 px-4 text-sm hover:bg-paper/10 sm:ml-auto"
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+            <span className="hidden tabular-nums sm:inline">
+              {repeats === Infinity ? "∞" : `${repeats}×`} · {gapMs ? `${gapMs / 1000}s` : "no"} pause
+              {rate !== 1 ? " · slow" : ""}
             </span>
-          )}
-          <div className="ml-auto flex gap-2">
-            <button
-              onClick={() => setShowMeaning((s) => !s)}
-              className="rounded-full border border-paper/30 px-4 py-2 text-sm"
-            >
-              {showMeaning ? "Hide meanings" : "Show meanings"}
-            </button>
-            <button
-              onClick={share}
-              className="rounded-full border border-paper/30 px-4 py-2 text-sm"
-            >
-              {copied ? "Link copied" : "Share loop"}
-            </button>
-          </div>
+          </button>
+          <button
+            onClick={share}
+            aria-label={copied ? "Link copied" : "Share this loop"}
+            className="flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-full border border-paper/25 px-3 text-sm hover:bg-paper/10"
+          >
+            {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
+            <span className="hidden sm:inline">{copied ? "Copied" : "Share"}</span>
+          </button>
         </div>
-        {player.error && <p className="mt-3 text-sm text-gold-soft">{player.error}</p>}
+        {player.error && <p className="mt-2 px-2 text-sm text-gold-soft">{player.error}</p>}
       </section>
 
       <p className="text-center text-xs text-muted">
@@ -391,8 +422,9 @@ function Chips({
           <button
             key={o}
             onClick={() => onChange(o)}
-            className={`rounded-full px-3 py-1.5 text-sm ${
-              value === o ? "bg-paper text-green" : "bg-paper/10 text-paper"
+            aria-pressed={value === o}
+            className={`min-h-11 min-w-11 rounded-full px-3 text-sm transition-colors ${
+              value === o ? "bg-paper text-green" : "bg-paper/10 text-paper hover:bg-paper/20"
             }`}
           >
             {format(o)}
