@@ -32,6 +32,7 @@ html {
 }
 
 body {
+  overflow-x: clip;
   background: var(--parchment);
   color: var(--ink);
   font-family: var(--font-sans), system-ui, sans-serif;
@@ -98,5 +99,44 @@ button:not(:disabled) {
   .word-live,
   .rise {
     animation: none;
+  }
+}
+
+/* Bottom sheet and celebration */
+@keyframes sheet-up {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.sheet {
+  animation: sheet-up 0.25s ease-out both;
+}
+@keyframes pop {
+  0% { transform: scale(0.6); opacity: 0; }
+  70% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); }
+}
+.pop {
+  animation: pop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+@keyframes burst {
+  from { transform: translate(-50%, -50%) rotate(var(--a)) translateY(0) scale(0.4); opacity: 1; }
+  to { transform: translate(-50%, -50%) rotate(var(--a)) translateY(-64px) scale(1); opacity: 0; }
+}
+.burst {
+  animation: burst 0.9s ease-out 0.15s both;
+}
+/* Words covered during "from memory" steps */
+.word-hidden {
+  filter: blur(9px);
+  opacity: 0.55;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .pop,
+  .burst {
+    animation: none;
+  }
+  .burst {
+    display: none;
   }
 }

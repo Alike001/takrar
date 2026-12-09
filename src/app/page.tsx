@@ -1,18 +1,21 @@
 import Link from "next/link";
 import {
   ArrowRight,
+  Baby,
   Bookmark,
   BookOpen,
   CalendarHeart,
   EyeOff,
   GraduationCap,
+  Headphones,
   Languages,
-  Layers,
   Link2,
   MousePointerClick,
-  Repeat,
+  Search,
+  Smartphone,
   Turtle,
   Users,
+  UserRoundCheck,
 } from "lucide-react";
 import HeroDemo from "@/components/HeroDemo";
 import SiteNav from "@/components/SiteNav";
@@ -21,33 +24,36 @@ import { StarMark } from "@/components/Logo";
 const steps = [
   {
     icon: MousePointerClick,
-    title: "Tap the hard part",
-    body: "Tap the first word you keep stumbling on, then the last. Half a line, one word, or the whole ayah.",
+    title: "Tap the part you keep forgetting",
+    body: "Takrar splits every ayah into phrases at the pause marks printed in the mushaf. One tap on any word loops its phrase.",
   },
   {
-    icon: Repeat,
-    title: "Hear only those words",
-    body: "Your chosen reciter repeats just that phrase, as many times as you need, with a pause to repeat it back.",
+    icon: Headphones,
+    title: "Listen, then say it back",
+    body: "Your reciter repeats only that phrase, then leaves you a quiet gap just long enough to say it yourself.",
   },
   {
-    icon: Layers,
-    title: "Join it back together",
-    body: "Once it sticks, link it to the next phrase, then the whole ayah. The way a hifz teacher would drill you.",
+    icon: EyeOff,
+    title: "Recite it from memory",
+    body: "Press Memorise and Takrar teaches like a hifz teacher: each phrase, then words covered, then joined, then the whole ayah.",
   },
 ];
 
 const live = [
-  { icon: Repeat, title: "Loop any part of an ayah", body: "Word-accurate timing, so the loop starts and stops exactly on the words you picked." },
-  { icon: Turtle, title: "Slow it down", body: "Slow speed and a pause between repeats, so you can say it back." },
-  { icon: Languages, title: "Meaning under every word", body: "Word-by-word English and a full translation, so you know what you're memorising." },
-  { icon: Link2, title: "Share a loop", body: "Send a link that opens straight on that phrase, to a friend, a student or your halaqah." },
+  { icon: GraduationCap, title: "Memorise mode", body: "A guided lesson for any ayah: listen, say it back, recite with the words covered, join the phrases." },
+  { icon: MousePointerClick, title: "One-tap phrases", body: "Phrases follow the mushaf's own pause marks. Want something finer? Pick exact words." },
+  { icon: Search, title: "Find any ayah fast", body: "Type “Yasin”, “kursi”, “67” or “2:255”. Ramadan favourites are one tap away." },
+  { icon: Baby, title: "Kids mode", body: "Bigger letters, short surahs first, friendly prompts and stars for every ayah learned." },
+  { icon: Turtle, title: "Slow it down", body: "Slow speed, longer pauses, and 20 reciters to choose from." },
+  { icon: Languages, title: "Meaning under every word", body: "Word-by-word English and the full translation, so you know what you're saying." },
+  { icon: Link2, title: "Share a loop", body: "Send a link that opens on that exact phrase, to a friend, a child or your halaqah." },
+  { icon: Smartphone, title: "No sign-up, remembers you", body: "Open it and start. It reopens on the ayah you stopped at, with your stars and nights." },
 ];
 
 const coming = [
-  { icon: Layers, title: "Chain mode", body: "Phrase A, then B, then A+B, then the whole ayah, automatically." },
-  { icon: EyeOff, title: "Fade to memory", body: "Each repeat hides one more word until you recite it alone." },
-  { icon: Bookmark, title: "Weak spots", body: "Every phrase you loop comes back for review on the right day." },
-  { icon: BookOpen, title: "Paper mushaf log", body: "Log pages read in your own mushaf in two taps, synced to Quran ID." },
+  { icon: UserRoundCheck, title: "Quran ID sign-in", body: "Optional: keep your stars and memorised ayat on every device." },
+  { icon: Bookmark, title: "Weak spots", body: "Phrases you loop most come back for review on the right day." },
+  { icon: BookOpen, title: "Paper mushaf log", body: "Log pages read in your own mushaf in two taps." },
   { icon: CalendarHeart, title: "A khatam plan that bends", body: "Missed days are spread gently instead of piling up." },
   { icon: Users, title: "Family khatam circle", body: "Split the 30 juz between family and friends and finish together." },
   { icon: GraduationCap, title: "Teacher mode", body: "Assign phrases to students and see who practised." },
@@ -173,7 +179,7 @@ export default function Home() {
           <p className="mt-16 text-sm font-semibold uppercase tracking-wider text-gold">
             Arriving during build week
           </p>
-          <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {coming.map((f) => (
               <li key={f.title} className="rounded-3xl border border-dashed border-paper/20 p-5">
                 <f.icon className="h-5 w-5 text-gold/80" />
@@ -182,6 +188,75 @@ export default function Home() {
               </li>
             ))}
           </ul>
+        </div>
+      </section>
+
+      {/* For children */}
+      <section className="mx-auto grid w-full max-w-6xl items-center gap-10 px-4 py-20 sm:px-6 lg:grid-cols-2">
+        <div>
+          <p className="text-sm font-semibold uppercase tracking-wider text-gold">For children too</p>
+          <h2 className="mt-3 font-display text-4xl font-semibold tracking-tight text-green">
+            Children learn the Quran by ear. Takrar is built for that.
+          </h2>
+          <p className="mt-5 text-lg leading-relaxed text-muted">
+            Young children memorise by listening and repeating, often before they can read. Kids
+            mode starts with the short surahs, shows bigger letters, cheers them on with simple
+            prompts, and gives a star for every ayah they finish. Parents can share a loop
+            straight to a child&apos;s tablet.
+          </p>
+          <Link
+            href="/loop?v=112:1&kids=1"
+            className="mt-8 inline-flex min-h-12 items-center gap-2 rounded-full bg-green px-6 font-semibold text-paper hover:bg-green/90"
+          >
+            <Baby className="h-5 w-5" /> Try Kids mode with Al-Ikhlas
+          </Link>
+        </div>
+        <ol className="space-y-3" aria-label="A Kids mode lesson">
+          {[
+            ["Listen", "Just listen carefully."],
+            ["Your turn!", "Say it in the quiet after the reciter."],
+            ["No peeking!", "The words are hiding. Can you say it?"],
+            ["MashaAllah, you did it!", "+4 stars"],
+          ].map(([t, b], i) => (
+            <li key={t} className="flex items-center gap-4 rounded-3xl bg-paper p-5 shadow-sm" style={{ marginInlineStart: `${i * 12}px` }}>
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gold-soft">
+                <StarMark className={`h-6 w-6 ${i === 3 ? "text-gold" : "text-green"}`} />
+              </span>
+              <span>
+                <span className="block font-display text-xl font-semibold text-green">{t}</span>
+                <span className="block text-muted">{b}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      {/* Ramadan */}
+      <section className="pattern-night text-paper">
+        <div className="mx-auto grid w-full max-w-6xl items-center gap-10 px-4 py-20 sm:px-6 lg:grid-cols-[1.2fr_1fr]">
+          <div>
+            <p className="text-sm font-semibold uppercase tracking-wider text-gold">Made for Ramadan</p>
+            <h2 className="mt-3 font-display text-4xl font-semibold tracking-tight">
+              Learn one ayah a night. Watch thirty stars light up.
+            </h2>
+            <p className="mt-5 text-lg leading-relaxed text-paper/75">
+              Every night you practise lights a star. Ramadan favourites are one tap away: Ayat
+              al-Kursi, the fasting ayat, Laylat al-Qadr, the end of Al-Baqarah. Learn the ayat
+              your imam recites in taraweeh, and keep going after Eid.
+            </p>
+          </div>
+          <div className="rounded-[28px] bg-paper/5 p-6 ring-1 ring-paper/10">
+            <div className="grid grid-cols-10 gap-1" role="img" aria-label="Thirty nights, nineteen lit">
+              {Array.from({ length: 30 }, (_, i) => (
+                <span key={i} className="flex aspect-square items-center justify-center">
+                  <span
+                    className={`h-[62%] w-[62%] rotate-45 rounded-[3px] ${i < 19 ? "bg-gold" : "bg-paper/10"} ${i === 26 ? "ring-2 ring-gold ring-offset-2 ring-offset-night" : ""}`}
+                  />
+                </span>
+              ))}
+            </div>
+            <p className="mt-5 text-sm text-paper/70">19 of 30 nights. The ringed one is the 27th night.</p>
+          </div>
         </div>
       </section>
 

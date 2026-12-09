@@ -1,8 +1,8 @@
 // The eight-pointed star (Rub el Hizb), the marker printed in the mushaf to
 // divide the Quran into portions. Two squares, one turned 45 degrees.
-export function StarMark({ className = "" }: { className?: string }) {
+export function StarMark({ className = "", style }: { className?: string; style?: React.CSSProperties }) {
   return (
-    <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+    <svg viewBox="0 0 32 32" className={className} style={style} aria-hidden="true">
       <defs>
         <mask id="star-hole">
           <rect width="32" height="32" fill="white" />

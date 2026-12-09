@@ -5,22 +5,19 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Play, Repeat, Square } from "lucide-react";
 import type { VersePayload } from "@/lib/types";
 import { useLoopPlayer } from "@/lib/useLoopPlayer";
+import { splitPhrases } from "@/lib/phrases";
 
 const KEY = "2:255";
 const RECITER = 7;
 const DEMO_REPEATS = 3;
 const TAIL_MS = 150;
 
-// A live taste of the loop on the landing page: Ayat al-Kursi, with its
-// opening phrase already selected. Visitors can tap other words to change it.
+// A live taste of the loop on the landing page: Ayat al-Kursi, already split
+// into phrases at its pause marks. One tap on any word loops its phrase.
 export default function HeroDemo() {
   const [verse, setVerse] = useState<VersePayload | null>(null);
   const [failed, setFailed] = useState(false);
-  const [range, setRange] = useState<{ a: number; b: number; open: boolean }>({
-    a: 1,
-    b: 5,
-    open: false,
-  });
+  const [range, setRange] = useState({ a: 1, b: 7 });
   const player = useLoopPlayer(verse?.audioUrl ?? null);
 
   useEffect(() => {
@@ -47,18 +44,31 @@ export default function HeroDemo() {
     return verse.segments.find((s) => t >= s[1] && t < s[2])?.[0] ?? null;
   }, [player.positionMs, verse]);
 
+  const phrases = useMemo(() => (verse ? splitPhrases(verse.words).filter((p) => p.to <= 12) : []), [verse]);
+
+  const loopRange = (a: number, b: number) => {
+    if (!verse) return;
+    const first = verse.segments.find((s) => s[0] === a);
+    const last = verse.segments.find((s) => s[0] === b);
+    if (!first || !last) return;
+    player.play({ startMs: first[1], endMs: Math.min(last[2] + TAIL_MS, verse.to), repeats: DEMO_REPEATS, gapMs: 600, rate: 1 });
+  };
+
   const tap = (position: number) => {
-    player.stop();
-    setRange((r) => (r.open ? { ...r, b: position, open: false } : { a: position, b: position, open: true }));
+    const p = phrases.find((x) => position >= x.from && position <= x.to);
+    if (!p) return;
+    if (player.playing && p.from === lo) return player.stop();
+    setRange({ a: p.from, b: p.to });
+    loopRange(p.from, p.to);
   };
 
   const toggle = () => {
     if (player.playing) return player.stop();
-    if (window_) player.play({ ...window_, repeats: DEMO_REPEATS, gapMs: 600, rate: 1 });
+    loopRange(lo, hi);
   };
 
-  // Show the start of the ayah only: enough to see the idea at a glance.
-  const shown = verse?.words.slice(0, 12) ?? [];
+  // Show the first two phrases only: enough to see the idea at a glance.
+  const shown = verse?.words.slice(0, phrases.at(-1)?.to ?? 12) ?? [];
 
   return (
     <div className="frame-illuminated rise rounded-[28px] bg-paper p-5 text-ink shadow-2xl shadow-black/30 sm:p-7">
@@ -101,15 +111,15 @@ export default function HeroDemo() {
       </div>
 
       <p className="mt-3 text-center text-sm text-muted">
-        {range.open
-          ? "Now tap the last word."
-          : `Selected: words ${lo}${hi > lo ? `–${hi}` : ""}. Tap any word to choose another part.`}
+        {player.playing
+          ? `Phrase ${phrases.findIndex((p) => p.from === lo) + 1}, repeating. Tap a word in the other phrase to switch.`
+          : "One tap on any word loops its phrase."}
       </p>
 
       <div className="mt-5 flex items-center gap-3">
         <button
           onClick={toggle}
-          disabled={!window_ || range.open}
+          disabled={!window_}
           className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-green px-5 font-semibold text-paper transition-colors hover:bg-green/90 disabled:opacity-50"
         >
           {player.playing ? (
@@ -118,7 +128,7 @@ export default function HeroDemo() {
             </>
           ) : (
             <>
-              <Play className="h-4 w-4" /> Hear it loop
+              <Play className="h-4 w-4" /> Hear phrase {Math.max(1, phrases.findIndex((p) => p.from === lo) + 1)} loop
             </>
           )}
         </button>

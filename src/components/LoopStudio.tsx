@@ -1,19 +1,31 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Chapter, Reciter, VersePayload } from "@/lib/types";
-import { useLoopPlayer } from "@/lib/useLoopPlayer";
 import {
+  Baby,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  GraduationCap,
   Languages,
   Play,
+  Scissors,
   Share2,
+  SkipForward,
   SlidersHorizontal,
   Square,
   X,
 } from "lucide-react";
+import type { Chapter, Reciter, VersePayload } from "@/lib/types";
+import { useLoopPlayer } from "@/lib/useLoopPlayer";
+import { splitPhrases } from "@/lib/phrases";
+import { buildPlan, stepCopy, type Step } from "@/lib/practice";
+import { KIDS_PICKS, RAMADAN_PICKS } from "@/lib/picks";
+import { loadPrefs, loadProgress, savePrefs, saveProgress, today, type Prefs, type Progress } from "@/lib/store";
+import AyahPicker from "./AyahPicker";
+import Celebration from "./Celebration";
+import Nights from "./Nights";
 
 const REPEAT_OPTIONS = [3, 5, 10, Infinity];
 const GAP_OPTIONS = [0, 1000, 2000];
@@ -28,26 +40,44 @@ export type LoopStart = {
   key: string;
   reciter: number;
   words: number[] | null;
+  kids: boolean;
+  explicit: boolean; // came from a shared link rather than a plain visit
 };
 
+const PICK_NAMES = new Map([...RAMADAN_PICKS, ...KIDS_PICKS].map((p) => [p.key, p.label]));
+
 export default function LoopStudio({ start }: { start: LoopStart }) {
+  // Runs only in the browser (see StudioClient), so saved settings can be read
+  // straight away: a returning visitor lands exactly where they stopped.
+  const [prefs, setPrefs] = useState<Prefs>(() => {
+    const saved = loadPrefs();
+    if (!start.explicit) return { ...saved, kids: saved.kids || start.kids };
+    return { ...saved, key: start.key, reciter: start.reciter, kids: start.kids || saved.kids };
+  });
+  const [progress, setProgress] = useState<Progress>(loadProgress);
+  const { key: verseKey, reciter, repeats, gapMs, rate, showMeaning, kids } = prefs;
+  const set = useCallback(<K extends keyof Prefs>(k: K, v: Prefs[K]) => setPrefs((p) => ({ ...p, [k]: v })), []);
+
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [reciters, setReciters] = useState<Reciter[]>([]);
-  const [verseKey, setVerseKey] = useState(start.key);
-  const [reciter, setReciter] = useState(start.reciter);
   const [verse, setVerse] = useState<VersePayload | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selection, setSelection] = useState<Selection>(null);
-  const [repeats, setRepeats] = useState(5);
-  const [gapMs, setGapMs] = useState(1000);
-  const [rate, setRate] = useState(1);
-  const [showMeaning, setShowMeaning] = useState(true);
+  const [exact, setExact] = useState(false); // pick exact words instead of phrases
+  const [picker, setPicker] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [copied, setCopied] = useState(false);
-  // Words from a shared link, applied once when that ayah first loads.
-  const sharedWords = useRef(start.words);
+  const [stepIdx, setStepIdx] = useState<number | null>(null);
+  const [celebrate, setCelebrate] = useState<number | null>(null);
+  const sharedWords = useRef(start.explicit ? start.words : null);
+  const [plan, setPlan] = useState<Step[]>([]); // what the screen shows
+  const planRef = useRef<Step[]>([]); // what the running steps read
+  const practiceRun = useRef(0);
 
   const player = useLoopPlayer(verse?.audioUrl ?? null);
+
+  useEffect(() => savePrefs(prefs), [prefs]);
+  useEffect(() => saveProgress(progress), [progress]);
 
   useEffect(() => {
     fetch("/api/chapters").then((r) => r.json()).then((d) => Array.isArray(d) && setChapters(d));
@@ -70,11 +100,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
         sharedWords.current = null;
         const [a, b = a] = words ?? [];
         const max = d.words.length;
-        if (words && a >= 1 && b >= 1 && a <= max && b <= max) {
-          setSelection({ a, b, open: false });
-        } else {
-          setSelection(null);
-        }
+        setSelection(words && a >= 1 && b >= 1 && a <= max && b <= max ? { a, b, open: false } : null);
       })
       .catch((e: Error) => !cancelled && setLoadError(e.message));
     return () => {
@@ -86,69 +112,151 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
   const chapter = chapters.find((c) => c.id === chapterNo);
   const hasTimings = (verse?.segments.length ?? 0) > 0;
   const fellBack = !!verse && verse.reciterUsed !== reciter;
+  const phrases = useMemo(() => (verse && hasTimings ? splitPhrases(verse.words) : []), [verse, hasTimings]);
+  const phraseOf = (pos: number) => phrases.findIndex((p) => pos >= p.from && pos <= p.to);
+  const step = stepIdx !== null ? (plan[stepIdx] ?? null) : null;
+  const practising = step !== null;
+  const nextKey = chapter && ayahNo < chapter.verses ? `${chapterNo}:${ayahNo + 1}` : chapterNo < 114 ? `${chapterNo + 1}:1` : null;
 
-  const range = useMemo(() => {
-    if (!verse) return null;
-    if (!selection || !hasTimings) {
-      return { startMs: verse.from, endMs: verse.to, label: "the whole ayah" };
-    }
-    const lo = Math.min(selection.a, selection.b);
-    const hi = Math.max(selection.a, selection.b);
-    const first = verse.segments.find((s) => s[0] === lo);
-    const last = verse.segments.find((s) => s[0] === hi);
-    if (!first || !last) return { startMs: verse.from, endMs: verse.to, label: "the whole ayah" };
-    const count = hi - lo + 1;
-    return {
-      startMs: first[1],
-      endMs: Math.min(last[2] + TAIL_MS, verse.to || last[2] + TAIL_MS),
-      label: count === 1 ? `word ${lo}` : `words ${lo}–${hi}`,
-    };
-  }, [verse, selection, hasTimings]);
+  const windowFor = useCallback(
+    (lo: number, hi: number) => {
+      if (!verse) return null;
+      const first = verse.segments.find((s) => s[0] === lo);
+      const last = verse.segments.find((s) => s[0] === hi);
+      if (!first || !last) return { startMs: verse.from, endMs: verse.to };
+      return { startMs: first[1], endMs: Math.min(last[2] + TAIL_MS, verse.to || last[2] + TAIL_MS) };
+    },
+    [verse],
+  );
 
-  const liveWord = useMemo(() => {
-    if (player.positionMs === null || !verse) return null;
-    const seg = verse.segments.find((s) => player.positionMs! >= s[1] && player.positionMs! < s[2]);
-    return seg ? seg[0] : null;
-  }, [player.positionMs, verse]);
+  const sel = selection ? { lo: Math.min(selection.a, selection.b), hi: Math.max(selection.a, selection.b) } : null;
+  const selLabel = (() => {
+    if (!sel || !hasTimings) return "whole ayah";
+    const p = phrases.findIndex((x) => x.from === sel.lo && x.to === sel.hi);
+    if (p >= 0) return `phrase ${p + 1}`;
+    return sel.lo === sel.hi ? `word ${sel.lo}` : `words ${sel.lo}–${sel.hi}`;
+  })();
+
+  const markPractised = useCallback(() => {
+    setProgress((p) => (p.days.includes(today()) ? p : { ...p, days: [...p.days, today()].slice(-400) }));
+  }, []);
+
+  const stopAll = useCallback(() => {
+    practiceRun.current += 1;
+    setStepIdx(null);
+    player.stop();
+  }, [player]);
+
+  const loop = (lo: number | null, hi: number | null) => {
+    if (!verse) return;
+    const w = lo !== null && hi !== null && hasTimings ? windowFor(lo, hi) : { startMs: verse.from, endMs: verse.to };
+    if (!w) return;
+    markPractised();
+    player.play({ ...w, repeats, gapMs, rate });
+  };
 
   const goTo = useCallback(
     (key: string) => {
-      player.stop();
-      setVerseKey(key);
+      stopAll();
+      setCelebrate(null);
+      setPicker(false);
+      set("key", key);
     },
-    [player],
+    [stopAll, set],
   );
 
-  const tapWord = (position: number) => {
+  // One tap on any word loops the phrase it belongs to. In exact mode the
+  // first tap marks the start and the second marks the end.
+  const tapWord = (pos: number) => {
     if (!hasTimings) return;
-    player.stop();
-    setSelection((s) => {
-      if (s && s.open) return { a: s.a, b: position, open: false };
-      return { a: position, b: position, open: true };
+    if (practising) stopAll();
+    if (exact) {
+      player.stop();
+      setSelection((s) => (s && s.open ? { a: s.a, b: pos, open: false } : { a: pos, b: pos, open: true }));
+      return;
+    }
+    const p = phrases[phraseOf(pos)];
+    if (!p) return;
+    if (player.playing && sel?.lo === p.from && sel?.hi === p.to) {
+      player.stop();
+      return;
+    }
+    setSelection({ a: p.from, b: p.to, open: false });
+    loop(p.from, p.to);
+  };
+
+  const finishPractice = () => {
+    const earned = phrases.length + 3;
+    setStepIdx(null);
+    setProgress((p) => ({
+      ...p,
+      stars: p.stars + earned,
+      memorised: p.memorised[verseKey] ? p.memorised : { ...p.memorised, [verseKey]: today() },
+    }));
+    navigator.vibrate?.([40, 60, 40]);
+    setCelebrate(earned);
+  };
+
+  const runStep = (i: number, run: number) => {
+    if (run !== practiceRun.current) return;
+    const steps = planRef.current;
+    if (i >= steps.length) return finishPractice();
+    const s = steps[i];
+    const w = windowFor(s.from, s.to);
+    if (!w) return;
+    setStepIdx(i);
+    // After a "say it back" recitation, leave as much quiet as the phrase takes to say.
+    const echo = Math.round((w.endMs - w.startMs) / rate) + 700;
+    const gap = s.kind === "listen" ? 600 : echo;
+    player.play({ ...w, repeats: s.repeats, gapMs: gap, rate }, () => {
+      navigator.vibrate?.(25);
+      setTimeout(() => runStep(i + 1, run), gap);
     });
   };
 
-  const isSelected = (position: number) => {
-    if (!selection) return false;
-    const lo = Math.min(selection.a, selection.b);
-    const hi = Math.max(selection.a, selection.b);
-    return position >= lo && position <= hi;
+  const startPractice = () => {
+    if (!hasTimings || phrases.length === 0) return;
+    planRef.current = buildPlan(phrases);
+    setPlan(planRef.current);
+    practiceRun.current += 1;
+    setSelection(null);
+    setCelebrate(null);
+    setShowSettings(false);
+    markPractised();
+    runStep(0, practiceRun.current);
   };
 
-  const startLoop = () => {
-    if (!range) return;
-    player.play({ startMs: range.startMs, endMs: range.endMs, repeats, gapMs, rate });
+  const skipStep = () => {
+    if (stepIdx === null) return;
+    practiceRun.current += 1;
+    player.stop();
+    runStep(stepIdx + 1, practiceRun.current);
   };
+
+  const togglePlay = () => {
+    if (player.playing || practising) return stopAll();
+    loop(sel?.lo ?? null, sel?.hi ?? null);
+  };
+
+  // Space bar plays and stops, for people practising at a desk.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || picker || celebrate !== null) return;
+      const t = e.target as HTMLElement;
+      if (["INPUT", "SELECT", "TEXTAREA", "BUTTON"].includes(t.tagName)) return;
+      e.preventDefault();
+      document.getElementById("primary-play")?.click();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [picker, celebrate]);
 
   const share = async () => {
     const url = new URL("/loop", window.location.origin);
     url.searchParams.set("v", verseKey);
     url.searchParams.set("r", String(reciter));
-    if (selection) {
-      const lo = Math.min(selection.a, selection.b);
-      const hi = Math.max(selection.a, selection.b);
-      url.searchParams.set("w", lo === hi ? `${lo}` : `${lo}-${hi}`);
-    }
+    if (sel) url.searchParams.set("w", sel.lo === sel.hi ? `${sel.lo}` : `${sel.lo}-${sel.hi}`);
+    if (kids) url.searchParams.set("kids", "1");
     const text = `Loop this part of ${chapter?.name ?? "the Quran"} ${verseKey} with me on Takrar`;
     if (navigator.share) {
       try {
@@ -163,240 +271,335 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const liveWord = useMemo(() => {
+    if (player.positionMs === null || !verse) return null;
+    const t = player.positionMs;
+    return verse.segments.find((s) => t >= s[1] && t < s[2])?.[0] ?? null;
+  }, [player.positionMs, verse]);
+
+  const copy = step ? stepCopy(step, kids) : null;
+  const memorised = !!progress.memorised[verseKey];
+  const arabicSize = kids ? "text-4xl sm:text-5xl" : "text-3xl sm:text-4xl";
+
   return (
-    <div className="space-y-5">
-      {/* Choose what to practise */}
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_auto_1fr]">
-        <label className="col-span-2 flex flex-col gap-1 text-sm sm:col-span-1">
-          <span className="text-muted">Surah</span>
-          <select
-            className="min-h-11 rounded-xl border border-green/15 bg-paper px-3"
-            value={chapterNo}
-            onChange={(e) => goTo(`${e.target.value}:1`)}
-          >
-            {chapters.length === 0 && <option value={chapterNo}>Surah {chapterNo}</option>}
-            {chapters.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.id}. {c.name} ({c.meaning})
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-muted">Ayah</span>
-          <div className="flex items-center gap-1">
-            <button
-              aria-label="Previous ayah"
-              className="flex h-11 w-11 items-center justify-center rounded-xl text-green hover:bg-green-soft disabled:opacity-30"
-              disabled={ayahNo <= 1}
-              onClick={() => goTo(`${chapterNo}:${ayahNo - 1}`)}
-            >
-              <ChevronLeft className="h-5 w-5" />
-            </button>
-            <select
-              className="min-h-11 w-20 rounded-xl border border-green/15 bg-paper px-3"
-              value={ayahNo}
-              onChange={(e) => goTo(`${chapterNo}:${e.target.value}`)}
-            >
-              {Array.from({ length: chapter?.verses ?? ayahNo }, (_, i) => (
-                <option key={i + 1} value={i + 1}>
-                  {i + 1}
-                </option>
-              ))}
-            </select>
-            <button
-              aria-label="Next ayah"
-              className="flex h-11 w-11 items-center justify-center rounded-xl text-green hover:bg-green-soft disabled:opacity-30"
-              disabled={!!chapter && ayahNo >= chapter.verses}
-              onClick={() => goTo(`${chapterNo}:${ayahNo + 1}`)}
-            >
-              <ChevronRight className="h-5 w-5" />
-            </button>
-          </div>
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-muted">Reciter</span>
-          <select
-            className="min-h-11 rounded-xl border border-green/15 bg-paper px-3"
-            value={reciter}
-            onChange={(e) => {
-              player.stop();
-              setReciter(Number(e.target.value));
-            }}
-          >
-            {reciters.length === 0 && <option value={reciter}>Reciter</option>}
-            {reciters.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-                {r.style && r.style !== "Murattal" ? ` (${r.style})` : ""}
-              </option>
-            ))}
-          </select>
-        </label>
+    <div className="space-y-4 pb-4">
+      {/* Where you are: one button opens search, arrows step through ayat */}
+      <section className="flex items-center gap-2">
+        <button
+          aria-label="Previous ayah"
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-green hover:bg-green-soft disabled:opacity-30"
+          disabled={ayahNo <= 1}
+          onClick={() => goTo(`${chapterNo}:${ayahNo - 1}`)}
+        >
+          <ChevronLeft className="h-6 w-6" />
+        </button>
+        <button
+          onClick={() => setPicker(true)}
+          className="flex min-h-14 min-w-0 flex-1 items-center justify-between gap-2 rounded-2xl bg-paper px-4 text-left ring-1 ring-green/15 transition-shadow hover:ring-gold"
+          aria-haspopup="dialog"
+        >
+          <span className="min-w-0">
+            <span className="block truncate font-display text-lg font-semibold text-green">
+              {PICK_NAMES.get(verseKey) ?? chapter?.name ?? "Surah"}{" "}
+              <span className="font-sans text-base font-normal text-muted">{verseKey}</span>
+            </span>
+            <span className="block truncate text-xs text-muted">
+              {chapter ? `${chapter.name} · ayah ${ayahNo} of ${chapter.verses}` : "Loading…"}
+              {verse ? ` · page ${verse.page}` : ""}
+            </span>
+          </span>
+          <ChevronDown className="h-5 w-5 shrink-0 text-muted" />
+        </button>
+        <button
+          aria-label="Next ayah"
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-green hover:bg-green-soft disabled:opacity-30"
+          disabled={!nextKey}
+          onClick={() => nextKey && goTo(nextKey)}
+        >
+          <ChevronRight className="h-6 w-6" />
+        </button>
       </section>
 
-      {/* The ayah */}
-      <section className="frame-illuminated rounded-[28px] bg-paper p-5 shadow-sm sm:p-8">
-        <div className="mb-4 flex items-center justify-between text-sm text-muted">
-          <span>
-            {chapter?.name ?? "Surah"} · {verseKey}
-          </span>
-          {verse && (
-            <span>
-              Page {verse.page} · Juz {verse.juz}
-            </span>
-          )}
-        </div>
+      <Nights days={progress.days} stars={progress.stars} />
 
-        {loadError && <p className="py-10 text-center text-red-700">{loadError}</p>}
-        {!verse && !loadError && <p className="py-10 text-center text-muted">Loading the ayah…</p>}
+      {/* The ayah, grouped into phrases at the mushaf's pause marks */}
+      <section className="frame-illuminated relative rounded-[28px] bg-paper p-4 shadow-sm sm:p-8">
+        <div className="-mt-1 mb-1 flex items-center justify-between gap-2">
+          {memorised ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-green-soft px-2.5 py-1 text-xs font-semibold text-green">
+              <Check className="h-3.5 w-3.5" /> Memorised
+            </span>
+          ) : (
+            <span className="text-xs text-muted">{verse ? `Juz ${verse.juz}` : ""}</span>
+          )}
+          <button
+            onClick={() => set("kids", !kids)}
+            aria-pressed={kids}
+            className={`flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold ring-1 transition-colors ${
+              kids ? "bg-gold text-night ring-gold" : "text-green ring-green/15 hover:ring-gold"
+            }`}
+          >
+            <Baby className="h-4 w-4" /> Kids mode{kids ? " on" : ""}
+          </button>
+        </div>
+        {loadError && (
+          <div className="py-10 text-center">
+            <p className="text-red-800">{loadError}</p>
+            <button onClick={() => goTo(verseKey)} className="mt-3 min-h-11 rounded-full bg-green px-5 text-paper">
+              Try again
+            </button>
+          </div>
+        )}
+        {!verse && !loadError && (
+          <div className="flex flex-wrap justify-center gap-3 py-8" aria-label="Loading the ayah">
+            {Array.from({ length: 9 }, (_, i) => (
+              <span key={i} className="h-14 w-20 animate-pulse rounded-2xl bg-green-soft" />
+            ))}
+          </div>
+        )}
 
         {verse && (
           <>
-            <div className="quran flex flex-wrap justify-center gap-x-2 gap-y-4 leading-loose">
-              {verse.words.map((w) => {
-                const selected = isSelected(w.position);
-                const live = liveWord === w.position;
+            <div className="quran flex flex-wrap justify-center gap-x-1 gap-y-4 pt-5">
+              {(phrases.length ? phrases : [{ from: 1, to: verse.words.length }]).map((p, pi) => {
+                const inStep = step && p.from >= step.from && p.to <= step.to;
+                const inSel = sel && p.from >= sel.lo && p.to <= sel.hi && !exact;
                 return (
-                  <button
-                    key={w.position}
-                    onClick={() => tapWord(w.position)}
-                    aria-pressed={selected}
-                    aria-label={`Word ${w.position}: ${w.meaning}`}
-                    className={[
-                      "flex min-h-11 flex-col items-center rounded-2xl px-2 py-1 transition-colors duration-200",
-                      selected ? "bg-gold-soft" : "hover:bg-green-soft/60",
-                      live ? "word-live bg-gold text-paper" : "",
-                    ].join(" ")}
+                  <span
+                    key={pi}
+                    className={`relative flex flex-wrap justify-center rounded-3xl px-1 transition-colors duration-200 ${
+                      inStep || inSel ? "bg-gold-soft/70" : ""
+                    }`}
                   >
-                    <span className="block text-3xl leading-[2.1] sm:text-4xl">{w.text}</span>
-                    {showMeaning && (
+                    {phrases.length > 1 && (
                       <span
                         dir="ltr"
-                        className={`max-w-28 pb-1 font-sans text-xs leading-tight ${live ? "text-paper" : "text-muted"}`}
+                        aria-hidden="true"
+                        className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-paper px-1.5 font-sans text-[11px] font-semibold text-gold ring-1 ring-gold/30"
                       >
-                        {w.meaning}
+                        {pi + 1}
                       </span>
                     )}
-                  </button>
+                    {verse.words.slice(p.from - 1, p.to).map((w) => {
+                      const live = liveWord === w.position;
+                      const picked = exact && sel && w.position >= sel.lo && w.position <= sel.hi;
+                      const hidden = step?.hidden && w.position >= step.from && w.position <= step.to;
+                      return (
+                        <button
+                          key={w.position}
+                          onClick={() => tapWord(w.position)}
+                          aria-label={`Word ${w.position}: ${w.meaning}`}
+                          className={[
+                            "flex min-h-11 flex-col items-center rounded-2xl px-1.5 py-1 transition-colors duration-200",
+                            live && !hidden ? "word-live bg-gold text-paper" : picked ? "bg-gold-soft" : "hover:bg-green-soft/60",
+                          ].join(" ")}
+                        >
+                          <span className={`block leading-[2.1] ${arabicSize} ${hidden ? "word-hidden" : ""}`}>{w.text}</span>
+                          {showMeaning && !hidden && (
+                            <span
+                              dir="ltr"
+                              className={`max-w-28 pb-1 font-sans text-xs leading-tight ${live ? "text-paper" : "text-muted"}`}
+                            >
+                              {w.meaning}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </span>
                 );
               })}
             </div>
-            <p className="mt-6 text-center text-sm text-muted">{verse.translation}</p>
+            {!practising && <p className="mt-6 text-center text-sm leading-relaxed text-muted">{verse.translation}</p>}
           </>
         )}
       </section>
 
       {fellBack && (
-        <p className="text-center text-sm text-gold">
-          This reciter isn&apos;t available for this surah yet, so you&apos;re hearing Mishari al-Afasy.
+        <p className="text-center text-sm text-ink/80">
+          This reciter has no recording for this surah yet, so you&apos;re hearing Mishari al-Afasy.
         </p>
       )}
 
-      {/* What is selected */}
-      <p className="text-center text-sm text-muted">
-        {!hasTimings && verse
-          ? "This reciter has no word timings for this ayah, so the whole ayah will loop."
-          : selection?.open
-            ? "Now tap the last word of the part you want."
-            : selection
-              ? `Looping ${range?.label}. Tap a word to start a new selection.`
-              : "Tap the first word of the hard part, then the last word."}
-        {selection && (
-          <button
-            className="ml-2 inline-flex min-h-11 items-center gap-1 text-green underline"
-            onClick={() => setSelection(null)}
-          >
-            <X className="h-4 w-4" /> Clear
-          </button>
-        )}
-      </p>
-
-      {/* Loop controls: a compact dock that stays in reach of the thumb */}
-      <section className="pattern-night sticky bottom-3 z-20 rounded-[28px] p-3 text-paper shadow-2xl shadow-black/25 sm:p-4">
-        {showSettings && (
-          <div id="loop-settings" className="mb-3 grid gap-4 border-b border-paper/10 px-1 pb-4 sm:grid-cols-3">
-            <Chips
-              label="Repeat"
-              options={REPEAT_OPTIONS}
-              value={repeats}
-              format={(n) => (n === Infinity ? "∞" : `${n}×`)}
-              onChange={setRepeats}
-            />
-            <Chips
-              label="Pause"
-              options={GAP_OPTIONS}
-              value={gapMs}
-              format={(n) => (n === 0 ? "None" : `${n / 1000}s`)}
-              onChange={setGapMs}
-            />
-            <Chips
-              label="Speed"
-              options={RATE_OPTIONS}
-              value={rate}
-              format={(n) => (n === 1 ? "Normal" : "Slow")}
-              onChange={setRate}
-            />
+      {!practising && verse && (
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-sm text-muted">
+          <span>
+            {!hasTimings
+              ? "This reciter has no word timings here, so the whole ayah loops."
+              : exact
+                ? selection?.open
+                  ? "Now tap the last word."
+                  : "Tap the first word, then the last."
+                : kids
+                  ? "Tap any word to hear its part again and again."
+                  : `Tap any word to loop its phrase (${phrases.length} ${phrases.length === 1 ? "phrase" : "phrases"}, split at the mushaf's pause marks).`}
+          </span>
+          {hasTimings && (
             <button
-              onClick={() => setShowMeaning((s) => !s)}
-              aria-pressed={showMeaning}
-              className="flex min-h-11 items-center gap-2 justify-self-start rounded-full border border-paper/30 px-4 text-sm hover:bg-paper/10 sm:col-span-3"
+              onClick={() => {
+                player.stop();
+                setExact((x) => !x);
+                setSelection(null);
+              }}
+              aria-pressed={exact}
+              className="inline-flex min-h-11 items-center gap-1 font-medium text-green underline-offset-4 hover:underline"
             >
-              <Languages className="h-4 w-4" /> {showMeaning ? "Hide word meanings" : "Show word meanings"}
+              <Scissors className="h-4 w-4" /> {exact ? "Back to phrases" : "Pick exact words"}
+            </button>
+          )}
+          {sel && (
+            <button onClick={() => setSelection(null)} className="inline-flex min-h-11 items-center gap-1 text-green">
+              <X className="h-4 w-4" /> Clear
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* The control dock stays in reach of the thumb */}
+      <section className="pattern-night sticky bottom-3 z-20 rounded-[28px] p-3 text-paper shadow-2xl shadow-black/25 sm:p-4">
+        {practising && copy && (
+          <div className="mb-3 px-1" aria-live="polite">
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="font-display text-xl font-semibold text-gold">{copy.title}</p>
+              <p className="text-xs tabular-nums text-paper/70">
+                Step {stepIdx! + 1} of {plan.length}
+                {step.repeats > 1 ? ` · ${player.round}/${step.repeats}` : ""}
+              </p>
+            </div>
+            <p className="text-sm text-paper/80">{copy.hint}</p>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper/10">
+              <div
+                className="h-full rounded-full bg-gold transition-[width] duration-300"
+                style={{ width: `${((stepIdx! + 1) / plan.length) * 100}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        {showSettings && !practising && (
+          <div id="loop-settings" className="mb-3 grid gap-4 border-b border-paper/10 px-1 pb-4 sm:grid-cols-3">
+            <Chips label="Repeat" options={REPEAT_OPTIONS} value={repeats} format={(n) => (n === Infinity ? "∞" : `${n}×`)} onChange={(v) => set("repeats", v)} />
+            <Chips label="Pause" options={GAP_OPTIONS} value={gapMs} format={(n) => (n === 0 ? "None" : `${n / 1000}s`)} onChange={(v) => set("gapMs", v)} />
+            <Chips label="Speed" options={RATE_OPTIONS} value={rate} format={(n) => (n === 1 ? "Normal" : "Slow")} onChange={(v) => set("rate", v)} />
+            <label className="flex flex-col gap-2 text-xs uppercase tracking-wider text-paper/60 sm:col-span-2">
+              Reciter
+              <select
+                className="min-h-11 rounded-xl bg-paper/10 px-3 text-sm normal-case tracking-normal text-paper"
+                value={reciter}
+                onChange={(e) => {
+                  stopAll();
+                  set("reciter", Number(e.target.value));
+                }}
+              >
+                {reciters.length === 0 && <option value={reciter}>Mishari Rashid al-Afasy</option>}
+                {reciters.map((r) => (
+                  <option key={r.id} value={r.id} className="text-ink">
+                    {r.name}
+                    {r.style && r.style !== "Murattal" ? ` (${r.style})` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              onClick={() => set("showMeaning", !showMeaning)}
+              aria-pressed={showMeaning}
+              className="flex min-h-11 items-center gap-2 self-end justify-self-start rounded-full border border-paper/30 px-4 text-sm hover:bg-paper/10"
+            >
+              <Languages className="h-4 w-4" /> {showMeaning ? "Hide meanings" : "Show meanings"}
+            </button>
+            <button
+              onClick={share}
+              className="flex min-h-11 items-center gap-2 self-end justify-self-start rounded-full border border-paper/30 px-4 text-sm hover:bg-paper/10 sm:hidden"
+            >
+              {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />} {copied ? "Link copied" : "Share this loop"}
             </button>
           </div>
         )}
 
-        <div className="flex items-center gap-2">
-          {player.playing ? (
-            <button
-              onClick={player.stop}
-              className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-paper px-5 font-semibold text-green sm:flex-none"
-            >
-              <Square className="h-4 w-4" /> Stop
-              <span className="font-normal tabular-nums text-muted" aria-live="polite">
-                {player.loading
-                  ? "· loading"
-                  : `· ${player.round}${repeats === Infinity ? "" : `/${repeats}`}`}
-              </span>
-            </button>
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          {practising ? (
+            <>
+              <button
+                id="primary-play"
+                onClick={stopAll}
+                className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-paper px-5 font-semibold text-green"
+              >
+                <Square className="h-4 w-4" /> Stop
+              </button>
+              <button onClick={skipStep} className="flex min-h-12 items-center gap-2 rounded-full border border-paper/25 px-4 text-sm hover:bg-paper/10">
+                <SkipForward className="h-4 w-4" /> Skip step
+              </button>
+            </>
           ) : (
-            <button
-              onClick={startLoop}
-              disabled={!verse}
-              className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-gold px-5 font-semibold text-night transition-colors hover:bg-gold-soft disabled:opacity-50 sm:flex-none"
-            >
-              <Play className="h-4 w-4" /> Loop {range?.label ?? ""}
-            </button>
+            <>
+              <button
+                id="primary-play"
+                onClick={togglePlay}
+                disabled={!verse}
+                className={`flex min-h-12 flex-1 items-center justify-center gap-2 min-w-0 whitespace-nowrap rounded-full px-3 text-sm font-semibold sm:text-base transition-colors disabled:opacity-50 ${
+                  player.playing ? "bg-paper text-green" : sel ? "bg-gold text-night hover:bg-gold-soft" : "border border-paper/25 hover:bg-paper/10"
+                }`}
+              >
+                {player.playing ? (
+                  <>
+                    <Square className="h-4 w-4" /> Stop
+                    <span className="font-normal tabular-nums text-muted">
+                      {player.loading ? "· loading" : `· ${player.round}${repeats === Infinity ? "" : `/${repeats}`}`}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-4 w-4 shrink-0" /> {sel ? `Loop ${selLabel}` : "Listen"}
+                  </>
+                )}
+              </button>
+              {hasTimings && !player.playing && (
+                <button
+                  onClick={startPractice}
+                  disabled={!verse}
+                  className={`flex min-h-12 flex-1 items-center justify-center gap-2 min-w-0 whitespace-nowrap rounded-full px-3 text-sm font-semibold sm:text-base transition-colors ${
+                    sel ? "border border-paper/25 hover:bg-paper/10" : "bg-gold text-night hover:bg-gold-soft"
+                  }`}
+                >
+                  <GraduationCap className="h-5 w-5" /> {kids ? "Learn it!" : "Memorise"}
+                </button>
+              )}
+              <button
+                onClick={() => setShowSettings((s) => !s)}
+                aria-expanded={showSettings}
+                aria-controls="loop-settings"
+                aria-label="Settings: repeats, pause, speed, reciter"
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-paper/25 hover:bg-paper/10 ${showSettings ? "bg-paper/15" : ""}`}
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+              </button>
+              <button
+                onClick={share}
+                aria-label={copied ? "Link copied" : "Share this loop"}
+                className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-full border border-paper/25 hover:bg-paper/10 sm:flex"
+              >
+                {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
+              </button>
+            </>
           )}
-          <button
-            onClick={() => setShowSettings((s) => !s)}
-            aria-expanded={showSettings}
-            aria-controls="loop-settings"
-            aria-label="Loop settings"
-            className="flex min-h-12 items-center gap-2 rounded-full border border-paper/25 px-4 text-sm hover:bg-paper/10 sm:ml-auto"
-          >
-            <SlidersHorizontal className="h-4 w-4" />
-            <span className="hidden tabular-nums sm:inline">
-              {repeats === Infinity ? "∞" : `${repeats}×`} · {gapMs ? `${gapMs / 1000}s` : "no"} pause
-              {rate !== 1 ? " · slow" : ""}
-            </span>
-          </button>
-          <button
-            onClick={share}
-            aria-label={copied ? "Link copied" : "Share this loop"}
-            className="flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-full border border-paper/25 px-3 text-sm hover:bg-paper/10"
-          >
-            {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
-            <span className="hidden sm:inline">{copied ? "Copied" : "Share"}</span>
-          </button>
         </div>
         {player.error && <p className="mt-2 px-2 text-sm text-gold-soft">{player.error}</p>}
       </section>
 
-      <p className="text-center text-xs text-muted">
-        Quran text, translation and recitation from the Quran Foundation.
-      </p>
+      <p className="text-center text-xs text-muted">Quran text, translation and recitation from the Quran Foundation.</p>
+
+      {picker && <AyahPicker chapters={chapters} kids={kids} onPick={goTo} onClose={() => setPicker(false)} />}
+      {celebrate !== null && (
+        <Celebration
+          kids={kids}
+          stars={celebrate}
+          ayahLabel={`${chapter?.name ?? ""} ${verseKey}`}
+          hasNext={!!nextKey}
+          onNext={() => nextKey && goTo(nextKey)}
+          onAgain={startPractice}
+          onClose={() => setCelebrate(null)}
+        />
+      )}
     </div>
   );
 }
