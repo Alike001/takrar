@@ -1,3 +1,7 @@
+import { LANGUAGES } from "./languages";
+
+const LANG_CODES = LANGUAGES.map((l) => l.code);
+
 // Everything is kept on the device, so there is nothing to sign up for.
 // Quran ID sign-in will sync it across devices.
 
@@ -9,6 +13,7 @@ export type Prefs = {
   rate: number;
   showMeaning: boolean;
   kids: boolean;
+  lang: string;
 };
 
 export type Progress = {
@@ -28,6 +33,7 @@ export const defaultPrefs: Prefs = {
   rate: 1,
   showMeaning: true,
   kids: false,
+  lang: "en",
 };
 
 function read<T>(name: string, fallback: T): T {
@@ -49,7 +55,9 @@ function write(name: string, value: unknown) {
 
 // JSON has no Infinity, so "repeat until stopped" is stored as 0.
 export const loadPrefs = (): Prefs => {
-  const p = read(PREFS, defaultPrefs);
+  // First visit: meanings in the phone's own language when we have it.
+  const phone = typeof navigator !== "undefined" ? navigator.language.slice(0, 2).toLowerCase() : "en";
+  const p = read(PREFS, { ...defaultPrefs, lang: LANG_CODES.includes(phone) ? phone : "en" });
   return { ...p, repeats: p.repeats ? p.repeats : Infinity };
 };
 export const savePrefs = (p: Prefs) => write(PREFS, { ...p, repeats: p.repeats === Infinity ? 0 : p.repeats });

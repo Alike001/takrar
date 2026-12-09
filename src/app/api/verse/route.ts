@@ -1,5 +1,6 @@
 import { qf } from "@/lib/qf";
 import type { VersePayload } from "@/lib/types";
+import { langOf } from "@/lib/languages";
 
 type QfWord = {
   position: number;
@@ -31,13 +32,14 @@ type QfChapterAudio = {
   };
 };
 
-const TRANSLATION_ID = 85; // English
 const DEFAULT_RECITER = 7; // Mishari al-Afasy: full coverage with word timings
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const key = url.searchParams.get("key") ?? "";
   const reciter = Number(url.searchParams.get("reciter") ?? 7);
+  const lang = langOf(url.searchParams.get("lang") ?? "en");
+  const wordLang = lang.words ? lang.code : "en";
 
   const match = /^(\d{1,3}):(\d{1,3})$/.exec(key);
   if (!match || !Number.isInteger(reciter)) {
@@ -51,7 +53,7 @@ export async function GET(request: Request) {
 
     const [{ verse }, audio] = await Promise.all([
       qf<QfVerse>(
-        `/verses/by_key/${key}?words=true&word_fields=text_uthmani&translations=${TRANSLATION_ID}`,
+        `/verses/by_key/${key}?words=true&word_fields=text_uthmani&translations=${lang.translation}&language=${wordLang}`,
       ),
       // Not every reciter has every surah: fall back to the default reciter.
       audioFor(reciter)

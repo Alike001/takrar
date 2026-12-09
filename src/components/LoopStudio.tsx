@@ -22,6 +22,7 @@ import { useLoopPlayer } from "@/lib/useLoopPlayer";
 import { splitPhrases } from "@/lib/phrases";
 import { buildPlan, stepCopy, type Step } from "@/lib/practice";
 import { KIDS_PICKS, RAMADAN_PICKS } from "@/lib/picks";
+import { LANGUAGES, langOf } from "@/lib/languages";
 import { loadPrefs, loadProgress, savePrefs, saveProgress, today, type Prefs, type Progress } from "@/lib/store";
 import AyahPicker from "./AyahPicker";
 import Celebration from "./Celebration";
@@ -57,7 +58,8 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
     return { ...saved, key: start.key, reciter: start.reciter, kids: start.kids || saved.kids };
   });
   const [progress, setProgress] = useState<Progress>(loadProgress);
-  const { key: verseKey, reciter, repeats, gapMs, rate, showMeaning, kids } = prefs;
+  const { key: verseKey, reciter, repeats, gapMs, rate, showMeaning, kids, lang } = prefs;
+  const language = langOf(lang);
   const set = useCallback(<K extends keyof Prefs>(k: K, v: Prefs[K]) => setPrefs((p) => ({ ...p, [k]: v })), []);
 
   const [chapters, setChapters] = useState<Chapter[]>([]);
@@ -89,7 +91,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/verse?key=${verseKey}&reciter=${reciter}`)
+    fetch(`/api/verse?key=${verseKey}&reciter=${reciter}&lang=${lang}`)
       .then(async (r) => {
         const d = await r.json();
         if (!r.ok) throw new Error(d.error ?? "Could not load this ayah.");
@@ -109,7 +111,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
     return () => {
       cancelled = true;
     };
-  }, [verseKey, reciter]);
+  }, [verseKey, reciter, lang]);
 
   const [chapterNo, ayahNo] = verseKey.split(":").map(Number);
   const chapter = chapters.find((c) => c.id === chapterNo);
@@ -429,7 +431,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
                           <span className={`block leading-[2.1] ${arabicSize} ${hidden ? "word-hidden" : ""}`}>{w.text}</span>
                           {showMeaning && !kids && !hidden && (
                             <span
-                              dir="ltr"
+                              dir={language.words && language.rtl ? "rtl" : "ltr"}
                               className={`max-w-28 pb-1 font-sans text-xs leading-tight ${live ? "text-paper" : "text-muted"}`}
                             >
                               {w.meaning}
@@ -442,7 +444,11 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
                 );
               })}
             </div>
-            {!practising && <p className="mt-6 text-center text-sm leading-relaxed text-muted">{verse.translation}</p>}
+            {!practising && (
+              <p dir={language.rtl ? "rtl" : "ltr"} lang={language.code} className="mt-6 text-center text-sm leading-relaxed text-muted">
+                {verse.translation}
+              </p>
+            )}
           </>
         )}
       </section>
@@ -527,7 +533,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
             <Chips label="Repeat" options={REPEAT_OPTIONS} value={repeats} format={(n) => (n === Infinity ? "∞" : `${n}×`)} onChange={(v) => set("repeats", v)} />
             <Chips label="Pause" options={GAP_OPTIONS} value={gapMs} format={(n) => (n === 0 ? "None" : `${n / 1000}s`)} onChange={(v) => set("gapMs", v)} />
             <Chips label="Speed" options={RATE_OPTIONS} value={rate} format={(n) => (n === 1 ? "Normal" : "Slow")} onChange={(v) => set("rate", v)} />
-            <label className="flex flex-col gap-2 text-xs uppercase tracking-wider text-paper/60 sm:col-span-2">
+            <label className="flex flex-col gap-2 text-xs uppercase tracking-wider text-paper/60">
               Reciter
               <select
                 className="min-h-11 rounded-xl bg-paper/10 px-3 text-sm normal-case tracking-normal text-paper"
@@ -542,6 +548,21 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
                   <option key={r.id} value={r.id} className="text-ink">
                     {r.name}
                     {r.style && r.style !== "Murattal" ? ` (${r.style})` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-2 text-xs uppercase tracking-wider text-paper/60">
+              Meaning in
+              <select
+                className="min-h-11 rounded-xl bg-paper/10 px-3 text-sm normal-case tracking-normal text-paper"
+                value={lang}
+                onChange={(e) => set("lang", e.target.value)}
+              >
+                {LANGUAGES.map((l) => (
+                  <option key={l.code} value={l.code} className="text-ink">
+                    {l.native}
+                    {l.native !== l.name ? ` (${l.name})` : ""}
                   </option>
                 ))}
               </select>
