@@ -13,8 +13,9 @@ export type Step = {
 
 // The way a hifz teacher drills an ayah: hear a phrase, say it back, say it
 // without looking, join it to the one before, then the whole ayah.
-export function buildPlan(phrases: Phrase[]): Step[] {
+export function buildPlan(phrases: Phrase[], kids = false): Step[] {
   if (phrases.length === 0) return [];
+  if (kids) return kidsPlan(phrases);
   const first = phrases[0].from;
   const last = phrases[phrases.length - 1].to;
   if (phrases.length === 1) {
@@ -59,4 +60,21 @@ export function stepCopy(step: Step, kids: boolean): { title: string; hint: stri
         ? { title: kids ? "All by yourself!" : "Whole ayah, from memory", hint: "Recite the whole ayah with the words covered." }
         : { title: "The whole ayah", hint: "Recite along from start to end." };
   }
+}
+
+// Children learn by ear: more listening, more repeating after the reciter,
+// one short "no peeking" try, and no long chains.
+function kidsPlan(phrases: Phrase[]): Step[] {
+  const steps: Step[] = [];
+  phrases.forEach((p, i) => {
+    steps.push({ kind: "listen", from: p.from, to: p.to, repeats: 3, hidden: false, phrase: i });
+    steps.push({ kind: "echo", from: p.from, to: p.to, repeats: 3, hidden: false, phrase: i });
+    steps.push({ kind: "recall", from: p.from, to: p.to, repeats: 1, hidden: true, phrase: i });
+  });
+  if (phrases.length > 1) {
+    const first = phrases[0].from;
+    const last = phrases[phrases.length - 1].to;
+    steps.push({ kind: "whole", from: first, to: last, repeats: 2, hidden: false, phrase: -1 });
+  }
+  return steps;
 }

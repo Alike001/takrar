@@ -9,6 +9,7 @@ const BURST = Array.from({ length: 10 }, (_, i) => i);
 export default function Celebration({
   kids,
   stars,
+  surahDone,
   ayahLabel,
   hasNext,
   onNext,
@@ -17,6 +18,7 @@ export default function Celebration({
 }: {
   kids: boolean;
   stars: number;
+  surahDone?: string | null;
   ayahLabel: string;
   hasNext: boolean;
   onNext: () => void;
@@ -49,7 +51,9 @@ export default function Celebration({
           {kids ? "MashaAllah, you did it!" : "MashaAllah!"}
         </h2>
         <p className="mt-2 text-paper/80">
-          You went through {ayahLabel}, phrase by phrase, and recited it from memory.
+          {surahDone
+            ? `You have learned all of ${surahDone}. Recite it in your salah tonight!`
+            : `You went through ${ayahLabel}, phrase by phrase, and recited it from memory.`}
         </p>
         <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-gold/15 px-4 py-2 font-semibold text-gold" aria-live="polite">
           <StarMark className="h-4 w-4" /> +{stars} stars

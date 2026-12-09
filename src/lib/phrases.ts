@@ -8,7 +8,7 @@ const MAX_WORDS = 7;
 
 export type Phrase = { from: number; to: number };
 
-export function splitPhrases(words: Word[]): Phrase[] {
+export function splitPhrases(words: Word[], maxWords = MAX_WORDS): Phrase[] {
   if (words.length === 0) return [];
   const raw: Phrase[] = [];
   let from = words[0].position;
@@ -32,8 +32,8 @@ export function splitPhrases(words: Word[]): Phrase[] {
   // Long stretches without a pause mark are cut into even pieces.
   return merged.flatMap((p) => {
     const len = p.to - p.from + 1;
-    if (len <= MAX_WORDS) return [p];
-    const parts = Math.ceil(len / MAX_WORDS);
+    if (len <= maxWords) return [p];
+    const parts = Math.ceil(len / maxWords);
     const size = Math.ceil(len / parts);
     const out: Phrase[] = [];
     for (let s = p.from; s <= p.to; s += size) out.push({ from: s, to: Math.min(s + size - 1, p.to) });

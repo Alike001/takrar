@@ -11,14 +11,15 @@ export const RAMADAN_PICKS: Pick[] = [
   { label: "Surah Al-Kahf", key: "18:1", note: "On Fridays", tags: "kahf cave friday" },
 ];
 
+// A path for children, shortest first, the order many maktabs teach them.
 export const KIDS_PICKS: Pick[] = [
   { label: "Al-Fatiha", key: "1:1", note: "The Opening", tags: "fatiha opening" },
-  { label: "Al-Ikhlas", key: "112:1", note: "4 short ayat", tags: "ikhlas qul huwa" },
-  { label: "Al-Falaq", key: "113:1", note: "5 short ayat", tags: "falaq daybreak" },
-  { label: "An-Nas", key: "114:1", note: "6 short ayat", tags: "nas mankind" },
   { label: "Al-Kawthar", key: "108:1", note: "The shortest surah", tags: "kawthar" },
   { label: "Al-Asr", key: "103:1", note: "3 ayat", tags: "asr time" },
   { label: "An-Nasr", key: "110:1", note: "3 ayat", tags: "nasr help" },
+  { label: "Al-Ikhlas", key: "112:1", note: "4 short ayat", tags: "ikhlas qul huwa" },
+  { label: "Al-Falaq", key: "113:1", note: "5 short ayat", tags: "falaq daybreak" },
+  { label: "An-Nas", key: "114:1", note: "6 short ayat", tags: "nas mankind" },
   { label: "Al-Fil", key: "105:1", note: "The Elephant", tags: "fil elephant" },
 ];
 

@@ -25,7 +25,9 @@ import { KIDS_PICKS, RAMADAN_PICKS } from "@/lib/picks";
 import { loadPrefs, loadProgress, savePrefs, saveProgress, today, type Prefs, type Progress } from "@/lib/store";
 import AyahPicker from "./AyahPicker";
 import Celebration from "./Celebration";
+import { StarMark } from "./Logo";
 import Nights from "./Nights";
+import KidsPath from "./KidsPath";
 
 const REPEAT_OPTIONS = [3, 5, 10, Infinity];
 const GAP_OPTIONS = [0, 1000, 2000];
@@ -69,6 +71,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
   const [copied, setCopied] = useState(false);
   const [stepIdx, setStepIdx] = useState<number | null>(null);
   const [celebrate, setCelebrate] = useState<number | null>(null);
+  const [surahDone, setSurahDone] = useState<string | null>(null);
   const sharedWords = useRef(start.explicit ? start.words : null);
   const [plan, setPlan] = useState<Step[]>([]); // what the screen shows
   const planRef = useRef<Step[]>([]); // what the running steps read
@@ -112,7 +115,10 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
   const chapter = chapters.find((c) => c.id === chapterNo);
   const hasTimings = (verse?.segments.length ?? 0) > 0;
   const fellBack = !!verse && verse.reciterUsed !== reciter;
-  const phrases = useMemo(() => (verse && hasTimings ? splitPhrases(verse.words) : []), [verse, hasTimings]);
+  const phrases = useMemo(
+    () => (verse && hasTimings ? splitPhrases(verse.words, kids ? 4 : 7) : []),
+    [verse, hasTimings, kids],
+  );
   const phraseOf = (pos: number) => phrases.findIndex((p) => pos >= p.from && pos <= p.to);
   const step = stepIdx !== null ? (plan[stepIdx] ?? null) : null;
   const practising = step !== null;
@@ -193,6 +199,9 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
       stars: p.stars + earned,
       memorised: p.memorised[verseKey] ? p.memorised : { ...p.memorised, [verseKey]: today() },
     }));
+    const learned = new Set([...Object.keys(progress.memorised), verseKey]);
+    const all = chapter && Array.from({ length: chapter.verses }, (_, i) => `${chapterNo}:${i + 1}`).every((k) => learned.has(k));
+    setSurahDone(all && !progress.memorised[verseKey] ? (chapter?.name ?? null) : null);
     navigator.vibrate?.([40, 60, 40]);
     setCelebrate(earned);
   };
@@ -205,10 +214,12 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
     const w = windowFor(s.from, s.to);
     if (!w) return;
     setStepIdx(i);
+    // Children hear it a little slower.
+    const r = kids ? Math.min(rate, 0.85) : rate;
     // After a "say it back" recitation, leave as much quiet as the phrase takes to say.
-    const echo = Math.round((w.endMs - w.startMs) / rate) + 700;
+    const echo = Math.round(((w.endMs - w.startMs) / r) * (kids ? 1.3 : 1)) + 700;
     const gap = s.kind === "listen" ? 600 : echo;
-    player.play({ ...w, repeats: s.repeats, gapMs: gap, rate }, () => {
+    player.play({ ...w, repeats: s.repeats, gapMs: gap, rate: r }, () => {
       navigator.vibrate?.(25);
       setTimeout(() => runStep(i + 1, run), gap);
     });
@@ -216,7 +227,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
 
   const startPractice = () => {
     if (!hasTimings || phrases.length === 0) return;
-    planRef.current = buildPlan(phrases);
+    planRef.current = buildPlan(phrases, kids);
     setPlan(planRef.current);
     practiceRun.current += 1;
     setSelection(null);
@@ -277,6 +288,24 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
     return verse.segments.find((s) => t >= s[1] && t < s[2])?.[0] ?? null;
   }, [player.positionMs, verse]);
 
+  // Turning Kids mode on takes a child straight to the first short surah
+  // they haven't finished, instead of leaving them on a long ayah.
+  const toggleKids = () => {
+    const on = !kids;
+    set("kids", on);
+    if (!on || KIDS_PICKS.some((p) => p.key.split(":")[0] === String(chapterNo))) return;
+    const next = KIDS_PICKS.find((p) => {
+      const id = p.key.split(":")[0];
+      const total = chapters.find((c) => String(c.id) === id)?.verses ?? 1;
+      return Object.keys(progress.memorised).filter((k) => k.startsWith(`${id}:`)).length < total;
+    });
+    if (next) {
+      const id = next.key.split(":")[0];
+      const firstLeft = Array.from({ length: 300 }, (_, i) => `${id}:${i + 1}`).find((k) => !progress.memorised[k]);
+      goTo(firstLeft ?? next.key);
+    }
+  };
+
   const copy = step ? stepCopy(step, kids) : null;
   const memorised = !!progress.memorised[verseKey];
   const arabicSize = kids ? "text-4xl sm:text-5xl" : "text-3xl sm:text-4xl";
@@ -320,6 +349,9 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
         </button>
       </section>
 
+      {kids && (
+        <KidsPath chapters={chapters} memorised={progress.memorised} current={chapterNo} onPick={goTo} />
+      )}
       <Nights days={progress.days} stars={progress.stars} />
 
       {/* The ayah, grouped into phrases at the mushaf's pause marks */}
@@ -333,7 +365,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
             <span className="text-xs text-muted">{verse ? `Juz ${verse.juz}` : ""}</span>
           )}
           <button
-            onClick={() => set("kids", !kids)}
+            onClick={toggleKids}
             aria-pressed={kids}
             className={`flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold ring-1 transition-colors ${
               kids ? "bg-gold text-night ring-gold" : "text-green ring-green/15 hover:ring-gold"
@@ -395,7 +427,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
                           ].join(" ")}
                         >
                           <span className={`block leading-[2.1] ${arabicSize} ${hidden ? "word-hidden" : ""}`}>{w.text}</span>
-                          {showMeaning && !hidden && (
+                          {showMeaning && !kids && !hidden && (
                             <span
                               dir="ltr"
                               className={`max-w-28 pb-1 font-sans text-xs leading-tight ${live ? "text-paper" : "text-muted"}`}
@@ -434,7 +466,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
                   ? "Tap any word to hear its part again and again."
                   : `Tap any word to loop its phrase (${phrases.length} ${phrases.length === 1 ? "phrase" : "phrases"}, split at the mushaf's pause marks).`}
           </span>
-          {hasTimings && (
+          {hasTimings && !kids && (
             <button
               onClick={() => {
                 player.stop();
@@ -467,12 +499,26 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
               </p>
             </div>
             <p className="text-sm text-paper/80">{copy.hint}</p>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper/10">
-              <div
-                className="h-full rounded-full bg-gold transition-[width] duration-300"
-                style={{ width: `${((stepIdx! + 1) / plan.length) * 100}%` }}
-              />
-            </div>
+            {kids && plan.length <= 16 ? (
+              <ol className="mt-2 flex gap-1.5" aria-label={`Step ${stepIdx! + 1} of ${plan.length}`}>
+                {plan.map((_, i) => (
+                  <li key={i} className="flex-1">
+                    <StarMark
+                      className={`mx-auto h-5 w-5 transition-colors duration-300 ${
+                        i < stepIdx! ? "text-gold" : i === stepIdx ? "pop text-gold-soft" : "text-paper/15"
+                      }`}
+                    />
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper/10">
+                <div
+                  className="h-full rounded-full bg-gold transition-[width] duration-300"
+                  style={{ width: `${((stepIdx! + 1) / plan.length) * 100}%` }}
+                />
+              </div>
+            )}
           </div>
         )}
 
@@ -593,6 +639,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
         <Celebration
           kids={kids}
           stars={celebrate}
+          surahDone={surahDone}
           ayahLabel={`${chapter?.name ?? ""} ${verseKey}`}
           hasNext={!!nextKey}
           onNext={() => nextKey && goTo(nextKey)}
