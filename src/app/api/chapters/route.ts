@@ -8,6 +8,7 @@ type QfChapters = {
     name_simple: string;
     name_arabic: string;
     verses_count: number;
+    pages: [number, number];
     translated_name: { name: string };
   }[];
 };
@@ -23,6 +24,7 @@ export async function GET() {
       arabic: c.name_arabic,
       meaning: c.translated_name.name,
       verses: c.verses_count,
+      pages: c.pages,
     }));
     return Response.json(list);
   } catch (error) {

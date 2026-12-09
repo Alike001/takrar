@@ -28,6 +28,7 @@ export type Chapter = {
   arabic: string;
   meaning: string;
   verses: number;
+  pages: [number, number]; // first and last page in the Madinah mushaf
 };
 
 export type Reciter = { id: number; name: string; style: string };

@@ -47,16 +47,15 @@ const live = [
   { icon: Turtle, title: "Slow it down", body: "Slow speed, longer pauses, and 20 reciters to choose from." },
   { icon: Languages, title: "Meaning under every word", body: "Word-by-word English and the full translation, so you know what you're saying." },
   { icon: Link2, title: "Share a loop", body: "Send a link that opens on that exact phrase, to a friend, a child or your halaqah." },
-  { icon: Smartphone, title: "No sign-up, remembers you", body: "Open it and start. It reopens on the ayah you stopped at, with your stars and nights." },
+  { icon: BookOpen, title: "Paper mushaf log", body: "Read from your own mushaf? Log where you stopped in two taps. Any print: Madinah, South Asian or your own." },
+  { icon: CalendarHeart, title: "A khatam plan that bends", body: "Pick a finish date. Miss a day and the rest is spread out gently, never piled up." },
+  { icon: Smartphone, title: "No sign-up, remembers you", body: "Open it and start. It reopens where you stopped, with your stars and nights." },
 ];
 
 const coming = [
-  { icon: UserRoundCheck, title: "Quran ID sign-in", body: "Optional: keep your stars and memorised ayat on every device." },
+  { icon: UserRoundCheck, title: "Quran ID sign-in", body: "Optional: your memorised ayat, mushaf reading and streak saved to your Quran.com account." },
   { icon: Bookmark, title: "Weak spots", body: "Phrases you loop most come back for review on the right day." },
-  { icon: BookOpen, title: "Paper mushaf log", body: "Log pages read in your own mushaf in two taps." },
-  { icon: CalendarHeart, title: "A khatam plan that bends", body: "Missed days are spread gently instead of piling up." },
-  { icon: Users, title: "Family khatam circle", body: "Split the 30 juz between family and friends and finish together." },
-  { icon: GraduationCap, title: "Teacher mode", body: "Assign phrases to students and see who practised." },
+  { icon: Users, title: "Circles", body: "Family, halaqah or class: share this week's ayah, split a khatam, see who practised." },
 ];
 
 export default function Home() {
@@ -99,7 +98,7 @@ export default function Home() {
                 </Link>
               </div>
               <p className="mt-6 text-sm text-paper/60">
-                Free. No sign-up needed. All 114 surahs, from trusted Quran Foundation content.
+                Free. No sign-up. All 114 surahs and 20 reciters. Logs your paper mushaf too.
               </p>
             </div>
             <HeroDemo />
@@ -166,7 +165,7 @@ export default function Home() {
           <h2 className="mt-3 max-w-2xl font-display text-4xl font-semibold tracking-tight">
             Built for the way people really memorise.
           </h2>
-          <ul className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <ul className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
             {live.map((f) => (
               <li key={f.title} className="rounded-3xl bg-paper/5 p-6 ring-1 ring-paper/10">
                 <f.icon className="h-6 w-6 text-gold" />
@@ -179,7 +178,7 @@ export default function Home() {
           <p className="mt-16 text-sm font-semibold uppercase tracking-wider text-gold">
             Arriving during build week
           </p>
-          <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {coming.map((f) => (
               <li key={f.title} className="rounded-3xl border border-dashed border-paper/20 p-5">
                 <f.icon className="h-5 w-5 text-gold/80" />

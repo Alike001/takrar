@@ -31,7 +31,7 @@ async function Studio({ searchParams }: { searchParams: PageProps<"/loop">["sear
 export default function LoopPage({ searchParams }: PageProps<"/loop">) {
   return (
     <>
-    <SiteNav />
+    <SiteNav active="loop" />
     <main id="main" className="mx-auto w-full max-w-3xl flex-1 px-3 pb-8 pt-4 sm:px-6 sm:pt-6">
       <h1 className="sr-only">Takrar loop studio</h1>
       <Suspense fallback={<p className="py-20 text-center text-muted">Loading…</p>}>
