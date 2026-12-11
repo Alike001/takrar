@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { align, type WordStatus } from "./arabic";
+import { align, type AlignOptions, type WordStatus } from "./arabic";
 
 // The browser's own speech recognition (Chrome, Edge, Safari). Not in every
 // browser's type definitions, so it is described here.
@@ -25,12 +25,12 @@ const words = (t: string) => t.trim().split(/\s+/).filter(Boolean);
 // The browser offers a few guesses for each stretch of speech. Take the one
 // that fits the ayah best, so an everyday Arabic word does not win over
 // the Quran word the reader actually said.
-function bestGuess(res: SpeechResult, before: string[], expected: string[]) {
+function bestGuess(res: SpeechResult, before: string[], expected: string[], opts: AlignOptions) {
   let best = words(res[0].transcript);
   let score = -1;
   for (let k = 0; k < (res.length ?? 1); k++) {
     const guess = words(res[k]?.transcript ?? "");
-    const a = align([...before, ...guess], expected);
+    const a = align([...before, ...guess], expected, opts);
     const sc = a.matched * 10 - a.status.filter((x) => x === "wrong").length;
     if (sc > score) {
       score = sc;
@@ -55,7 +55,12 @@ export const canListen = () =>
 
 // Listens while the reader recites and lines what they say up with the words
 // of the ayah. Words are revealed one by one; mistakes are marked as they happen.
-export function useRecitation(expected: string[], onFinish?: (status: WordStatus[], heard: (string | null)[]) => void) {
+export function useRecitation(
+  expected: string[],
+  onFinish?: (status: WordStatus[], heard: (string | null)[]) => void,
+  options: { lead?: number; cue?: boolean } = {},
+) {
+  const { lead = 0, cue = false } = options;
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState<string[]>([]);
@@ -65,15 +70,20 @@ export function useRecitation(expected: string[], onFinish?: (status: WordStatus
   const wanted = useRef(false); // the reader wants us listening
   const expectedRef = useRef(expected);
   const finishRef = useRef(onFinish);
+  const optsRef = useRef({ lead, cue });
   useEffect(() => {
     expectedRef.current = expected;
     finishRef.current = onFinish;
+    optsRef.current = { lead, cue };
   });
 
   const [settled, setSettled] = useState(true);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const endTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const { status, next, heard } = useMemo(() => align(said, expected, !settled), [said, expected, settled]);
+  const { status, next, heard } = useMemo(
+    () => align(said, expected, { tentative: !settled, lead, cue }),
+    [said, expected, settled, lead, cue],
+  );
   const done = expected.length > 0 && next >= expected.length;
 
   const stop = useCallback(() => {
@@ -104,14 +114,15 @@ export function useRecitation(expected: string[], onFinish?: (status: WordStatus
       // Rebuild the whole transcript from every result each time, so a
       // phrase the browser sends again is never counted twice.
       const exp = expectedRef.current;
+      const o = optsRef.current;
       let finals = [...carried.current];
       let interim: string[] = [];
       for (let k = 0; k < e.results.length; k++) {
         const res = e.results[k];
         if (res.isFinal) {
-          if (!sessionFinals.current.has(k)) sessionFinals.current.set(k, bestGuess(res, finals, exp));
+          if (!sessionFinals.current.has(k)) sessionFinals.current.set(k, bestGuess(res, finals, exp, o));
           finals = [...finals, ...sessionFinals.current.get(k)!];
-        } else interim = [...interim, ...bestGuess(res, [...finals, ...interim], exp)];
+        } else interim = [...interim, ...bestGuess(res, [...finals, ...interim], exp, { ...o, tentative: true })];
       }
       const now = [...finals, ...interim];
       setSaid(now);
@@ -119,7 +130,7 @@ export function useRecitation(expected: string[], onFinish?: (status: WordStatus
       setSettled(interim.length === 0);
       if (settleTimer.current) clearTimeout(settleTimer.current);
       if (interim.length) settleTimer.current = setTimeout(() => setSettled(true), SETTLE_MS);
-      const result = align(now, exp, interim.length > 0);
+      const result = align(now, exp, { ...o, tentative: interim.length > 0 });
       const finish = (a: typeof result) => {
         if (!wanted.current) return;
         wanted.current = false;
@@ -133,7 +144,7 @@ export function useRecitation(expected: string[], onFinish?: (status: WordStatus
       else {
         // The last word was said wrong and the reader has gone quiet:
         // end this try so they can put it right.
-        const settledResult = align(now, exp);
+        const settledResult = align(now, exp, o);
         if (settledResult.status[exp.length - 1] === "wrong") {
           endTimer.current = setTimeout(() => finish(settledResult), GIVE_UP_MS);
         }

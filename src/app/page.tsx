@@ -5,6 +5,7 @@ import {
   Baby,
   Bookmark,
   BookOpen,
+  BookOpenText,
   CalendarHeart,
   GraduationCap,
   Headphones,
@@ -13,7 +14,6 @@ import {
   Link2,
   MousePointerClick,
   Search,
-  Smartphone,
   Turtle,
   Users,
   UserRoundCheck,
@@ -37,27 +37,27 @@ const steps = [
   {
     icon: Mic,
     title: "Recite it back to Takrar",
-    body: "The words hide. Recite from memory and each word appears as you say it. Slip, and Takrar shows the right word so you can fix it and carry on.",
+    body: "The words hide. Recite from memory and each word appears as you say it. Slip, and Takrar tells you why, then listens while you say that part again.",
   },
 ];
 
 const live = [
-  { icon: Mic, title: "Recite and get corrected", body: "Recite from memory; words appear as you say them, mistakes are marked, and a clean ayah flows into the next." },
+  { icon: Mic, title: "Recite and get corrected", body: "Recite from memory; words appear as you say them. A slip is explained, and you put it right by saying it again." },
+  { icon: BookOpenText, title: "Read along with the reciter", body: "A whole surah that scrolls itself, the word being recited lit up, the meaning under each ayah." },
+  { icon: Bookmark, title: "Weak spots", body: "Words you slipped on while reciting are saved and outlined, until you recite that ayah clean." },
   { icon: GraduationCap, title: "Memorise mode", body: "A guided lesson for any ayah: listen, say it back, recite with the words covered, join the phrases." },
   { icon: MousePointerClick, title: "One-tap phrases", body: "Phrases follow the mushaf's own pause marks. Want something finer? Pick exact words." },
   { icon: Search, title: "Find any ayah fast", body: "Type “Yasin”, “kursi”, “67” or “2:255”. Ramadan favourites are one tap away." },
-  { icon: Baby, title: "Kids mode", body: "Bigger letters, short surahs first, friendly prompts and stars for every ayah learned." },
-  { icon: Turtle, title: "Slow it down", body: "Slow speed, longer pauses, and 20 reciters to choose from." },
+  { icon: Baby, title: "Kids mode", body: "Its own bright look, big letters, each phrase in its own colour, short surahs first and stars for every step." },
+  { icon: Turtle, title: "Slow it down", body: "Slow speed, longer pauses, and 17 reciters whose timings we checked against their audio." },
   { icon: Languages, title: "Meaning under every word", body: "Word-by-word English and the full translation, so you know what you're saying." },
   { icon: Link2, title: "Share a loop", body: "Send a link that opens on that exact phrase, to a friend, a child or your halaqah." },
   { icon: BookOpen, title: "Paper mushaf log", body: "Read from your own mushaf? Log where you stopped in two taps. Any print: Madinah, South Asian or your own." },
   { icon: CalendarHeart, title: "A khatam plan that bends", body: "Pick a finish date. Miss a day and the rest is spread out gently, never piled up." },
-  { icon: Smartphone, title: "No sign-up, remembers you", body: "Open it and start. It reopens where you stopped, with your stars and nights." },
 ];
 
 const coming = [
   { icon: UserRoundCheck, title: "Quran ID sign-in", body: "Optional: your memorised ayat, mushaf reading and streak saved to your Quran.com account." },
-  { icon: Bookmark, title: "Weak spots", body: "Phrases you loop most come back for review on the right day." },
   { icon: Users, title: "Circles", body: "Family, halaqah or class: share this week's ayah, split a khatam, see who practised." },
 ];
 
@@ -190,7 +190,7 @@ export default function Home() {
           <p className="mt-16 text-sm font-semibold uppercase tracking-wider text-gold">
             Arriving during build week
           </p>
-          <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <ul className="mt-6 grid gap-4 sm:grid-cols-2">
             {coming.map((f) => (
               <li key={f.title} className="rounded-3xl border border-dashed border-paper/20 p-5">
                 <f.icon className="h-5 w-5 text-gold/80" />
@@ -263,17 +263,6 @@ export default function Home() {
             </ul>
           </div>
         </div>
-        <p className="mt-3 text-xs text-muted">
-          Photos:{" "}
-          {[
-            ["27671639", "1"], ["34137120", "2"], ["15006787", "3"], ["11842681", "4"], ["34481780", "5"], ["28452204", "6"], ["9127846", "7"],
-          ].map(([id, n], i) => (
-            <a key={id} href={`https://www.pexels.com/photo/${id}/`} className="underline decoration-dotted hover:text-green">
-              {n}{i < 6 ? ", " : ""}
-            </a>
-          ))}{" "}
-          from Pexels, free to use.
-        </p>
       </section>
 
       {/* Ramadan */}

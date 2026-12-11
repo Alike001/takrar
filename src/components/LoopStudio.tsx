@@ -148,14 +148,18 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
           if (key) setTimeout(() => recitingRef.current && goToRef.current?.(key), 1600);
         }
       } else {
-        setFix({ ...fix, tries: fix.tries + 1 });
-        setTimeout(() => recitingRef.current && recitation.start(), 400);
+        const tries = fix.tries + 1;
+        setFix({ ...fix, tries });
+        // Twice wrong: hear it once from the reciter, then say it again.
+        if (tries >= 2) setTimeout(() => recitingRef.current && hearThenTryRef.current?.(), 700);
+        else setTimeout(() => recitingRef.current && recitation.start(), 400);
       }
       return;
     }
     const mistakes = status.flatMap((st, i) => (st === "ok" && !hints.has(i + 1) ? [] : [i + 1]));
+    const result = { mistakes };
     setFinal({ status, heard });
-    setReciteResult({ mistakes });
+    setReciteResult(result);
     setProgress((p) => {
       const weak = { ...(p.weak ?? {}) };
       if (mistakes.length) weak[verseKey] = mistakes;
@@ -173,17 +177,34 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
       const key = nextKeyRef.current;
       setTimeout(() => recitingRef.current && goToRef.current?.(key), 1400);
     }
+    // A slip: keep listening, so the reader puts it right by voice, the way
+    // a teacher would stop them and have them say that part again.
+    const firstSlip = status.findIndex(wrongAt);
+    if (firstSlip >= 0) {
+      // Unless the reader has moved on (Next, Stop or Fix it) in the meantime.
+      setTimeout(() => recitingRef.current && resultRef.current === result && startFixRef.current?.(firstSlip + 1), 1800);
+    }
   };
   const startFixRef = useRef<((pos: number) => void) | null>(null);
-  const onRecitedRef = useRef(onRecited);
+  const hearThenTryRef = useRef<(() => void) | null>(null);
+  const resultRef = useRef<{ mistakes: number[] } | null>(null); // the result on screen now
+  const onRecitedRef = useRef<typeof onRecited | null>(null);
   const finished = useCallback(
-    (status: WordStatus[], heard: (string | null)[]) => onRecitedRef.current(status, heard),
+    (status: WordStatus[], heard: (string | null)[]) => onRecitedRef.current?.(status, heard),
     [],
   );
-  const recitation = useRecitation(expected, finished);
+  // When fixing, the reader may start a little before the phrase, and its
+  // first word is shown as a cue.
+  const recitation = useRecitation(expected, finished, fix ? { lead: 8, cue: true } : {});
   const listens = useMemo(() => canListen(), []);
+  const stopListening = recitation.stop;
 
   useEffect(() => savePrefs(prefs), [prefs]);
+  // Kids mode repaints the whole page in its own colours (see globals.css).
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-kids", kids);
+    return () => document.documentElement.removeAttribute("data-kids");
+  }, [kids]);
   useEffect(() => saveProgress(progress), [progress]);
 
   useEffect(() => {
@@ -287,8 +308,8 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
     setReciting(false);
     setFix(null);
     setFinal(null);
-    recitation.stop();
-  }, [recitation]);
+    stopListening();
+  }, [stopListening]);
 
   const startRecite = () => {
     stopAll();
@@ -318,6 +339,15 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
     recitation.start();
   };
 
+  // Twice wrong: hear the phrase once from the reciter, then say it again.
+  const hearThenTry = () => {
+    const w = fix && windowFor(fix.from, fix.to);
+    if (!w) return recitation.start();
+    player.play({ ...w, repeats: 1, gapMs: 0, rate }, () =>
+      setTimeout(() => recitingRef.current && recitation.start(), 300),
+    );
+  };
+
   // Hear the phrase being fixed once, then try again.
   const hearFix = () => {
     if (!fix) return;
@@ -337,19 +367,21 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
   const goTo = useCallback(
     (key: string) => {
       stopAll();
-      recitation.stop();
+      stopListening();
       setCelebrate(null);
       setPicker(false);
       set("key", key);
     },
-    [stopAll, set, recitation],
+    [stopAll, set, stopListening],
   );
 
   useEffect(() => {
     nextKeyRef.current = nextKey;
     goToRef.current = goTo;
     startFixRef.current = startFix;
+    hearThenTryRef.current = hearThenTry;
     onRecitedRef.current = onRecited;
+    resultRef.current = reciteResult;
   });
 
   // One tap on any word loops the phrase it belongs to. In exact mode the
@@ -584,10 +616,15 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
       </section>
 
       {kids && (
-        <KidsPath chapters={chapters} memorised={progress.memorised} current={chapterNo} onPick={goTo} />
+        <KidsPath
+          chapters={chapters}
+          memorised={progress.memorised}
+          current={chapterNo}
+          stars={progress.stars}
+          onPick={goTo}
+          onExit={toggleKids}
+        />
       )}
-      <Nights days={progress.days} stars={progress.stars} />
-      <WeakSpots weak={progress.weak ?? {}} chapters={chapters} current={verseKey} onPick={goTo} />
 
       {/* The ayah, grouped into phrases at the mushaf's pause marks */}
       <section
@@ -612,6 +649,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
           ) : (
             <span className="mr-auto text-xs text-muted">{verse ? `Juz ${verse.juz}` : ""}</span>
           )}
+          {!kids && (
           <button
             onClick={toggleKids}
             aria-pressed={kids}
@@ -619,8 +657,9 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
               kids ? "bg-gold text-night ring-gold" : "text-green ring-green/15 hover:ring-gold"
             }`}
           >
-            <Baby className="h-4 w-4" /> Kids{kids ? " on" : ""}
+            <Baby className="h-4 w-4" /> Kids
           </button>
+          )}
           <button
             onClick={() => set("sound", !sound)}
             aria-pressed={sound}
@@ -668,8 +707,8 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
                   <span
                     key={pi}
                     className={`relative flex flex-wrap justify-center rounded-3xl px-1 transition-colors duration-200 ${
-                      inStep || inSel ? "bg-gold-soft/70" : ""
-                    }`}
+                      kids && phrases.length > 1 ? "kid-phrase" : ""
+                    } ${inStep || inSel ? "bg-gold-soft/70 ring-2 ring-gold" : ""}`}
                   >
                     {phrases.length > 1 && (
                       <span
@@ -935,9 +974,11 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
                       : reciteResult
                         ? `${reciteResult.mistakes.length} ${reciteResult.mistakes.length === 1 ? "word" : "words"} to put right`
                         : fix
-                          ? fix.tries > 0
-                            ? "Not yet. Once more"
-                            : "Fix it: recite this part again"
+                          ? player.playing
+                            ? "Listen once, then say it"
+                            : fix.tries > 0
+                              ? "Not yet. Say it once more"
+                              : "Say this part again"
                           : recitation.listening
                             ? kids
                               ? "I'm listening. Go!"
@@ -949,7 +990,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
                       <span className="font-quran text-lg text-wrong-soft" dir="rtl">
                         {mistakeNote.word}
                       </span>{" "}
-                      {mistakeNote.why} {mistakeNote.tip}
+                      {mistakeNote.why} {reciteResult && !fix ? "Get ready to say that part again." : mistakeNote.tip}
                     </p>
                   ) : (
                     <p className="truncate text-sm text-paper/75" dir={recitation.heard ? "rtl" : "ltr"}>
@@ -1070,12 +1111,19 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
                   label={kids ? "Learn it" : "Memorise"}
                 />
               )}
-              <ModeButton onClick={startRecite} disabled={!verse} tone="plain" icon={Mic} label="Recite" />
+              <ModeButton onClick={startRecite} disabled={!verse} tone="plain" icon={Mic} label={kids ? "Say it" : "Recite"} />
             </>
           )}
         </div>
         {player.error && <p className="mt-2 px-2 text-sm text-gold-soft">{player.error}</p>}
       </section>
+
+      {!kids && (
+        <div className="space-y-3 pt-2">
+          <WeakSpots weak={progress.weak ?? {}} chapters={chapters} current={verseKey} onPick={goTo} />
+          <Nights days={progress.days} stars={progress.stars} />
+        </div>
+      )}
 
       <p className="text-center text-xs text-muted">Quran text, translation and recitation from the Quran Foundation.</p>
 

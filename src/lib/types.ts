@@ -33,3 +33,22 @@ export type Chapter = {
 };
 
 export type Reciter = { id: number; name: string; style: string };
+
+export type SurahVerse = {
+  key: string;
+  number: number;
+  page: number;
+  juz: number;
+  words: { position: number; text: string; sound: string }[];
+  translation: string;
+  from: number;
+  to: number;
+  segments: [number, number, number][];
+};
+
+export type SurahPayload = {
+  chapter: number;
+  audioUrl: string;
+  reciterUsed: number;
+  verses: SurahVerse[];
+};
