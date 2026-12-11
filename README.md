@@ -1,55 +1,73 @@
+<div align="center">
+
 # Takrar · تكرار
 
 **Repeat the hard part, not the whole ayah.**
 
-Takrar helps people memorise and revise the Quran. Tap the line you keep forgetting and it loops just that line, split at the mushaf's own pause marks, in your favourite reciter's voice. Then hide the words and recite: Takrar listens, tells you why a word was wrong, and you put it right by saying it again.
+A free Quran memorisation companion: loop the one line you keep forgetting, then recite it from memory and be corrected, like reciting to a teacher.
 
-**Live:** [takrar.vercel.app](https://takrar.vercel.app). Free, no install, and no account needed.
+**[Open Takrar →](https://takrar.vercel.app)** · BuildGood, Ramadan Global Buildathon 2026 · **Quran track**
 
-Built for **BuildGood, the Ramadan Global Buildathon** (LaunchGood × Replit), Quran track.
+</div>
 
-![Takrar landing page](docs/landing.png)
+![Takrar: Read, Memorise, Recite](docs/phones.png)
 
-| Read along | Recite, be corrected | Kids mode |
-| --- | --- | --- |
-| ![Reading Surah Ya-Sin, the recited word lit up](public/screens/read.webp) | ![A slip in Al-Fatihah marked and explained](public/screens/recite.webp) | ![Kids mode with the short surahs as tiles](public/screens/kids.webp) |
+## Why
 
-## The problem
+Quran apps repeat the whole verse. But hifz rarely breaks on a whole verse. It breaks on **one line**, one join between two phrases, one word that keeps slipping. Most people memorising alone also have **no teacher nearby** to hear them and stop them at the slip, and many, especially children, reverts and elders, **can't read Arabic yet**.
 
-Quran apps repeat the whole verse. But hifz rarely breaks on a whole verse. It breaks on one line, one join between two phrases, one word that keeps slipping. People memorising alone, with no teacher nearby, have no one to hear them recite and stop them at the slip.
+## Who it's for
 
-## What Takrar does
+- **People memorising or revising**, especially in Ramadan, one ayah a night.
+- **Children**, who learn by ear, with a mode built for them.
+- **Anyone without a teacher nearby**, who needs someone to listen to them recite.
+- **Beginners who can't read Arabic yet**, with every word shown in English letters and meanings in 14 languages.
 
-- **One-tap phrase loop.** Tap any word and its phrase loops. Phrases follow the mushaf's pause marks, and you can also pick exact words.
-- **Memorise mode.** A guided lesson for any ayah: listen, say it back, recite with the words covered, then join the phrases.
-- **Recite and be corrected.** The words hide and appear as you say them. A slip is explained ("you skipped this word", "a letter is different") and Takrar listens again for that part until you say it right, like a teacher would.
-- **Read along.** The whole surah, with the word being recited lit up and the page following the reciter. The other ayat fade back so the eye stays on one.
-- **Kids mode.** Its own bright look, big letters, each phrase in its own colour, short surahs first, and a star for every step.
-- **For the whole ummah.** Meanings in 14 languages, word by word. Pronounce shows each word in English letters for people who can't read Arabic yet. 17 reciters whose word timings we checked against their audio.
-- **Weak spots.** Words you slipped on are outlined until you recite that ayah clean.
-- **Paper mushaf log.** Read from your own printed mushaf? Log where you stopped in two taps.
-- **Ramadan nights.** Thirty nights as stars, lit on the nights you practised, with a countdown before Ramadan and the last ten nights marked.
-- **Quran ID (optional).** Sign in with your Quran.com account and what you read, memorise and recite in Takrar counts toward your Quran.com streak, with your place saved to continue there.
+## Try it in one minute
 
-## Quran Foundation APIs used
+No account and no install. Chrome or Edge works best for reciting.
+
+1. **Loop a phrase:** open [Al-Fatihah](https://takrar.vercel.app/loop?v=1:1) and tap any word. Its phrase loops.
+2. **Memorise:** press **Memorise** for a guided lesson: listen, say it back, recite with the words hidden.
+3. **Recite:** press **Recite**, allow the microphone, and recite. Words appear as you say them. Say one wrong and Takrar tells you why, then listens while you say it again.
+4. **Read along:** open [Ya-Sin](https://takrar.vercel.app/read?v=36:1) and press **Play the surah**. The recited word lights up and the page follows.
+5. **Kids mode:** [Al-Ikhlas for kids](https://takrar.vercel.app/loop?v=112:1&kids=1).
+6. **Quran ID (optional):** press **Sign in** at the top. Production access is in review with the Quran Foundation, so sign-in uses their test server for now; you can create a free account there.
+
+## What it does
+
+| | |
+| --- | --- |
+| **One-tap phrase loop** | Tap a word and its phrase loops. Phrases follow the mushaf's own pause marks, and you can also pick exact words. The loop stops cleanly before the next word. |
+| **Memorise mode** | A step-by-step lesson for any ayah: listen, echo, recite with the words hidden, then join the phrases. |
+| **Recite and be corrected** | Takrar listens and reveals each word as you say it. A slip is explained (skipped, cut short, a letter different, a different word). You fix it by voice, and after two misses it plays that part once for you. |
+| **Read along** | The whole surah, the recited word lit up, the page scrolling with the reciter, page and juz dividers like a printed mushaf. |
+| **Kids mode** | Its own bright look and round font, big letters, each phrase in its own colour, short surahs first, a star for every step. |
+| **For every reader** | Meanings word by word in 14 languages (Urdu, Hausa, Yoruba, Bahasa, Bengali, Turkish, French…). **Pronounce** shows each word in English letters. |
+| **Weak spots** | Words you slipped on stay outlined until you recite that ayah clean. |
+| **Paper mushaf log** | Read from your own printed mushaf? Log where you stopped in two taps. |
+| **Ramadan nights** | Thirty nights as stars, lit on nights you practised. A countdown before Ramadan, the last ten nights marked, and a night theme for taraweeh and suhoor. |
+| **Quran ID** | Optional sign-in. What you read, memorise and recite counts toward your Quran.com streak, and your place is saved there. |
+
+## Quran Foundation APIs
 
 | API | Used for |
 | --- | --- |
 | Content: verses, words, translations, transliteration | Ayah text, word-by-word meanings in 14 languages, Pronounce |
-| Audio: chapter recitations with word segments | Looping any phrase to the millisecond, lighting up the recited word |
-| Content: chapters, reciters | Search, surah picker, reciter choice |
-| Quran ID (OAuth2 + PKCE) | Optional sign-in |
-| User: activity days, streaks, reading sessions | Reading and practice credited to the reader's Quran.com streak |
+| Audio: chapter recitations with word timings | Looping any phrase precisely, lighting up the recited word |
+| Content: chapters, reciters | Surah search and picker, reciter choice |
+| Quran ID (OAuth2 + PKCE) | Optional sign-in with a Quran.com account |
+| User: activity days, streaks, reading sessions | Takrar practice counts toward the reader's Quran.com streak, with their place saved |
 
-Quran text and audio are always fetched live and are never stored in this repository. The server caches them in memory for a few hours, well inside the 7-day limit.
+We checked every reciter's word timings against their audio. Two whose timings didn't match were left out, so a loop always plays the words you picked.
 
-## How it is built
+## How it's built
 
-- **Next.js 16** (App Router), **React 19**, **Tailwind CSS 4**, deployed on **Vercel**.
-- The API keys stay on the server. Route handlers in `src/app/api` call the Quran Foundation, and the Quran ID session lives in a sealed, httpOnly cookie.
-- Looping plays a time window inside the surah's audio file, checked every animation frame, so a loop stops cleanly before the next word.
-- Reciting uses the browser's speech recognition (`ar-SA`). What it hears is matched to the Uthmani text with a weighted letter distance: sound-alike letters and long vowels are forgiven, and any other changed letter is a mistake. It tests clean against the Quran's own plain spelling for 554 words.
-- Progress (stars, nights, memorised ayat, weak spots) is saved on the device, so nothing needs an account.
+- **Next.js 16** (App Router), **React 19**, **Tailwind CSS 4**, hosted on **Vercel**.
+- **Keys stay on the server.** Route handlers in `src/app/api` call the Quran Foundation. The Quran ID session is kept in a sealed (AES-GCM), httpOnly cookie.
+- **Looping** plays a time window inside the surah's audio, checked every animation frame, so it stops before the next word starts.
+- **Reciting** uses the browser's speech recognition (`ar-SA`). Takrar compares what it hears with the Uthmani text using a weighted letter distance: letters that sound alike and long vowels are forgiven, and any other changed letter counts as a mistake. It matches the Quran's own plain spelling for all 554 words tested, and it handles the way Android repeats earlier words.
+- **Privacy and content rules.** Progress is saved on the device, so no account is needed. Quran text and audio are always fetched live and never stored in this repository, and the server caches them for no more than a few hours, well within the Quran Foundation's 7-day limit.
 
 ## Run it locally
 
@@ -59,10 +77,15 @@ npm install
 npm run dev                  # http://localhost:3000
 ```
 
-Get keys at [dev-console.quran.foundation](https://dev-console.quran.foundation). For Quran ID sign-in, add `http://localhost:3000/api/auth/callback` as a redirect URI.
+Keys come from [dev-console.quran.foundation](https://dev-console.quran.foundation). For Quran ID, add `http://localhost:3000/api/auth/callback` as a redirect URI.
 
-## Who made it
+## Next
 
-Hammed Ali Oyeleye ([@IamAlikeX](https://x.com/IamAlikeX)), built during the buildathon week.
+- **Circles:** a family, halaqah or class shares an ayah of the week and sees who practised.
+- **Production Quran ID** once the Quran Foundation approves it.
 
-Quran text, translations and recitations come from the [Quran Foundation](https://quran.foundation). Photos on the landing page are from Pexels.
+## Made by
+
+**Hammed Ali Oyeleye** · [@IamAlikeX](https://x.com/IamAlikeX). Built during BuildGood week, 7–13 December 2026.
+
+Quran text, translations and recitations are from the [Quran Foundation](https://quran.foundation).
