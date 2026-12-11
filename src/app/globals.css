@@ -10,6 +10,8 @@
   --green-soft: #dfe9e3;
   --gold: #c8a24a;
   --gold-soft: #f3e6c2;
+  --wrong: #a3372a;
+  --wrong-soft: #f8e0d9;
 }
 
 @theme inline {
@@ -22,6 +24,8 @@
   --color-green-soft: var(--green-soft);
   --color-gold: var(--gold);
   --color-gold-soft: var(--gold-soft);
+  --color-wrong: var(--wrong);
+  --color-wrong-soft: var(--wrong-soft);
   --font-sans: var(--font-sans);
   --font-display: var(--font-display);
   --font-quran: var(--font-quran);
@@ -139,4 +143,36 @@ button:not(:disabled) {
   .burst {
     display: none;
   }
+}
+
+/* Recite mode: the word the reader should say next */
+@keyframes next-word {
+  0%, 100% { box-shadow: 0 0 0 2px rgb(200 162 74 / 0.9); }
+  50% { box-shadow: 0 0 0 6px rgb(200 162 74 / 0.25); }
+}
+.word-next {
+  animation: next-word 1.4s ease-in-out infinite;
+}
+@keyframes mic {
+  0%, 100% { transform: scale(1); opacity: 0.5; }
+  50% { transform: scale(1.35); opacity: 0; }
+}
+.mic-pulse::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: var(--gold);
+  animation: mic 1.6s ease-out infinite;
+}
+@keyframes shake {
+  0%, 100% { transform: none; }
+  25% { transform: translateX(-3px); }
+  75% { transform: translateX(3px); }
+}
+.word-wrong {
+  animation: shake 0.3s ease-in-out 2;
+}
+@media (prefers-reduced-motion: reduce) {
+  .word-next, .word-wrong, .mic-pulse::before { animation: none; }
 }

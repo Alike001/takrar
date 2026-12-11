@@ -10,7 +10,7 @@ import { splitPhrases } from "@/lib/phrases";
 const KEY = "2:255";
 const RECITER = 7;
 const DEMO_REPEATS = 3;
-const TAIL_MS = 150;
+
 
 // A live taste of the loop on the landing page: Ayat al-Kursi, already split
 // into phrases at its pause marks. One tap on any word loops its phrase.
@@ -35,7 +35,8 @@ export default function HeroDemo() {
     const first = verse.segments.find((s) => s[0] === lo);
     const last = verse.segments.find((s) => s[0] === hi);
     if (!first || !last) return null;
-    return { startMs: first[1], endMs: Math.min(last[2] + TAIL_MS, verse.to) };
+    const next = verse.segments.find((s) => s[0] === hi + 1);
+    return { startMs: first[1], endMs: next ? Math.min(last[2], next[1]) : last[2] + 250 };
   }, [verse, lo, hi]);
 
   const liveWord = useMemo(() => {
@@ -51,7 +52,9 @@ export default function HeroDemo() {
     const first = verse.segments.find((s) => s[0] === a);
     const last = verse.segments.find((s) => s[0] === b);
     if (!first || !last) return;
-    player.play({ startMs: first[1], endMs: Math.min(last[2] + TAIL_MS, verse.to), repeats: DEMO_REPEATS, gapMs: 600, rate: 1 });
+    const next = verse.segments.find((s) => s[0] === b + 1);
+    const endMs = next ? Math.min(last[2], next[1]) : last[2] + 250;
+    player.play({ startMs: first[1], endMs, repeats: DEMO_REPEATS, gapMs: 600, rate: 1 });
   };
 
   const tap = (position: number) => {

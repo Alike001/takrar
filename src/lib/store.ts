@@ -20,6 +20,7 @@ export type Progress = {
   stars: number;
   memorised: Record<string, string>; // verse key -> date first memorised
   days: string[]; // dates (YYYY-MM-DD) with practice
+  weak: Record<string, number[]>; // verse key -> word positions recited wrongly
 };
 
 const PREFS = "takrar:prefs";
@@ -61,7 +62,7 @@ export const loadPrefs = (): Prefs => {
   return { ...p, repeats: p.repeats ? p.repeats : Infinity };
 };
 export const savePrefs = (p: Prefs) => write(PREFS, { ...p, repeats: p.repeats === Infinity ? 0 : p.repeats });
-export const loadProgress = () => read<Progress>(PROGRESS, { stars: 0, memorised: {}, days: [] });
+export const loadProgress = () => read<Progress>(PROGRESS, { stars: 0, memorised: {}, days: [], weak: {} });
 export const saveProgress = (p: Progress) => write(PROGRESS, p);
 
 export function today() {

@@ -10,6 +10,11 @@ export type LoopSettings = {
   rate: number;
 };
 
+// A frame is ~16ms and the audio output runs a little ahead of currentTime,
+// so stop slightly early rather than let the next word slip through.
+const STOP_EARLY_MS = 45;
+const FADE_MS = 90;
+
 // Audio files are whole surahs, so a phrase is a time window inside the file.
 // We watch the playhead every animation frame (timeupdate fires too rarely to
 // stop cleanly at the end of a word).
@@ -44,7 +49,8 @@ export function useLoopPlayer(audioUrl: string | null) {
   useEffect(() => {
     if (!audioUrl) return;
     const audio = new Audio();
-    audio.preload = "metadata";
+    audio.preload = "auto";
+    audio.crossOrigin = "anonymous";
     audio.src = audioUrl;
     audioRef.current = audio;
     return () => {
@@ -71,11 +77,30 @@ export function useLoopPlayer(audioUrl: string | null) {
 
       let done = 0;
       setRound(1);
+      const stopAt = settings.endMs - STOP_EARLY_MS * settings.rate;
+
+      // Move the playhead and wait until the browser has really got there,
+      // otherwise it can play a moment of the old position first.
+      const seekTo = (ms: number) =>
+        new Promise<void>((resolve) => {
+          const target = ms / 1000;
+          if (Math.abs(audio.currentTime - target) < 0.01 && audio.readyState >= 3) return resolve();
+          const finish = () => {
+            audio.removeEventListener("seeked", finish);
+            clearTimeout(timer);
+            resolve();
+          };
+          const timer = setTimeout(finish, 2500);
+          audio.addEventListener("seeked", finish);
+          audio.currentTime = target;
+        });
 
       const startRound = async () => {
         if (run !== runRef.current) return;
         setLoading(true);
-        audio.currentTime = settings.startMs / 1000;
+        audio.volume = 1;
+        await seekTo(settings.startMs);
+        if (run !== runRef.current) return;
         try {
           await audio.play();
         } catch {
@@ -94,8 +119,13 @@ export function useLoopPlayer(audioUrl: string | null) {
         if (run !== runRef.current) return;
         const now = audio.currentTime * 1000;
         setPositionMs(now);
-        if (now >= settings.endMs) {
+        // Fade the last few milliseconds so the cut is soft (ignored on iOS,
+        // where the early stop alone keeps the next word out).
+        const left = stopAt - now;
+        if (left < FADE_MS) audio.volume = Math.max(0, Math.min(1, left / FADE_MS));
+        if (now >= stopAt) {
           audio.pause();
+          audio.volume = 1;
           done += 1;
           if (done >= settings.repeats) {
             setPlaying(false);

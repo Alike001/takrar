@@ -9,7 +9,10 @@ import {
   ChevronRight,
   GraduationCap,
   Languages,
+  Lightbulb,
+  Mic,
   Play,
+  RotateCcw,
   Scissors,
   Share2,
   SkipForward,
@@ -19,6 +22,7 @@ import {
 } from "lucide-react";
 import type { Chapter, Reciter, VersePayload } from "@/lib/types";
 import { useLoopPlayer } from "@/lib/useLoopPlayer";
+import { canListen, useRecitation } from "@/lib/useRecitation";
 import { splitPhrases } from "@/lib/phrases";
 import { buildPlan, stepCopy, type Step } from "@/lib/practice";
 import { KIDS_PICKS, RAMADAN_PICKS } from "@/lib/picks";
@@ -33,9 +37,9 @@ import KidsPath from "./KidsPath";
 const REPEAT_OPTIONS = [3, 5, 10, Infinity];
 const GAP_OPTIONS = [0, 1000, 2000];
 const RATE_OPTIONS = [0.75, 1];
-// Word timings end exactly where the next word starts; a little extra keeps
-// the last letter from being clipped.
-const TAIL_MS = 150;
+// After the last word of an ayah the reciter pauses, so a little extra keeps
+// the final letter whole. Mid-ayah we stop where the next word begins.
+const AYAH_END_TAIL_MS = 250;
 
 type Selection = { a: number; b: number; open: boolean } | null;
 
@@ -74,12 +78,47 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
   const [stepIdx, setStepIdx] = useState<number | null>(null);
   const [celebrate, setCelebrate] = useState<number | null>(null);
   const [surahDone, setSurahDone] = useState<string | null>(null);
+  // Recite mode: words hidden, the reader recites, Takrar listens.
+  const [reciting, setReciting] = useState(false);
+  const recitingRef = useRef(false);
+  const [hints, setHints] = useState<Set<number>>(new Set());
+  const [revealed, setRevealed] = useState<Set<number>>(new Set()); // tap-to-check when the browser can't listen
+  const [keepGoing, setKeepGoing] = useState(true);
   const sharedWords = useRef(start.explicit ? start.words : null);
   const [plan, setPlan] = useState<Step[]>([]); // what the screen shows
   const planRef = useRef<Step[]>([]); // what the running steps read
   const practiceRun = useRef(0);
 
   const player = useLoopPlayer(verse?.audioUrl ?? null);
+  const expected = useMemo(() => verse?.words.map((w) => w.text) ?? [], [verse]);
+  const [reciteResult, setReciteResult] = useState<{ mistakes: number[] } | null>(null);
+  const nextKeyRef = useRef<string | null>(null);
+  const goToRef = useRef<((key: string) => void) | null>(null);
+  const onRecited = (status: string[]) => {
+    const mistakes = status.flatMap((st, i) => (st === "ok" && !hints.has(i + 1) ? [] : [i + 1]));
+    setReciteResult({ mistakes });
+    setProgress((p) => {
+      const weak = { ...(p.weak ?? {}) };
+      if (mistakes.length) weak[verseKey] = mistakes;
+      else delete weak[verseKey];
+      return {
+        ...p,
+        weak,
+        stars: p.stars + (mistakes.length ? 1 : 2),
+        memorised: mistakes.length || p.memorised[verseKey] ? p.memorised : { ...p.memorised, [verseKey]: today() },
+      };
+    });
+    navigator.vibrate?.(mistakes.length ? 60 : [40, 60, 40]);
+    // A clean recitation flows straight into the next ayah, like reciting a page.
+    if (!mistakes.length && keepGoing && nextKeyRef.current) {
+      const key = nextKeyRef.current;
+      setTimeout(() => recitingRef.current && goToRef.current?.(key), 1400);
+    }
+  };
+  const onRecitedRef = useRef(onRecited);
+  const finished = useCallback((status: string[]) => onRecitedRef.current(status), []);
+  const recitation = useRecitation(expected, finished);
+  const listens = useMemo(() => canListen(), []);
 
   useEffect(() => savePrefs(prefs), [prefs]);
   useEffect(() => saveProgress(progress), [progress]);
@@ -106,11 +145,18 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
         const [a, b = a] = words ?? [];
         const max = d.words.length;
         setSelection(words && a >= 1 && b >= 1 && a <= max && b <= max ? { a, b, open: false } : null);
+        setHints(new Set());
+        setRevealed(new Set());
+        setReciteResult(null);
+        // Reciting a page: carry straight on into the next ayah.
+        if (recitingRef.current && listens) recitation.start();
       })
       .catch((e: Error) => !cancelled && setLoadError(e.message));
     return () => {
       cancelled = true;
     };
+    // recitation.start is stable; listens never changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [verseKey, reciter, lang]);
 
   const [chapterNo, ayahNo] = verseKey.split(":").map(Number);
@@ -132,7 +178,9 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
       const first = verse.segments.find((s) => s[0] === lo);
       const last = verse.segments.find((s) => s[0] === hi);
       if (!first || !last) return { startMs: verse.from, endMs: verse.to };
-      return { startMs: first[1], endMs: Math.min(last[2] + TAIL_MS, verse.to || last[2] + TAIL_MS) };
+      const next = verse.segments.find((s) => s[0] === hi + 1);
+      const endMs = next ? Math.min(last[2], next[1]) : Math.min(last[2] + AYAH_END_TAIL_MS, verse.to || Infinity);
+      return { startMs: first[1], endMs };
     },
     [verse],
   );
@@ -155,6 +203,25 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
     player.stop();
   }, [player]);
 
+  const endRecite = useCallback(() => {
+    recitingRef.current = false;
+    setReciting(false);
+    recitation.stop();
+  }, [recitation]);
+
+  const startRecite = () => {
+    stopAll();
+    setSelection(null);
+    setShowSettings(false);
+    setHints(new Set());
+    setRevealed(new Set());
+    setReciteResult(null);
+    recitingRef.current = true;
+    setReciting(true);
+    markPractised();
+    if (listens) recitation.start();
+  };
+
   const loop = (lo: number | null, hi: number | null) => {
     if (!verse) return;
     const w = lo !== null && hi !== null && hasTimings ? windowFor(lo, hi) : { startMs: verse.from, endMs: verse.to };
@@ -166,16 +233,27 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
   const goTo = useCallback(
     (key: string) => {
       stopAll();
+      recitation.stop();
       setCelebrate(null);
       setPicker(false);
       set("key", key);
     },
-    [stopAll, set],
+    [stopAll, set, recitation],
   );
+
+  useEffect(() => {
+    nextKeyRef.current = nextKey;
+    goToRef.current = goTo;
+    onRecitedRef.current = onRecited;
+  });
 
   // One tap on any word loops the phrase it belongs to. In exact mode the
   // first tap marks the start and the second marks the end.
   const tapWord = (pos: number) => {
+    if (reciting) {
+      if (!listens) setRevealed((r) => new Set(r).add(pos));
+      return;
+    }
     if (!hasTimings) return;
     if (practising) stopAll();
     if (exact) {
@@ -360,11 +438,11 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
       <section className="frame-illuminated relative rounded-[28px] bg-paper p-4 shadow-sm sm:p-8">
         <div className="-mt-1 mb-1 flex items-center justify-between gap-2">
           {memorised ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-green-soft px-2.5 py-1 text-xs font-semibold text-green">
+            <span className="mr-auto inline-flex items-center gap-1 rounded-full bg-green-soft px-2.5 py-1 text-xs font-semibold text-green">
               <Check className="h-3.5 w-3.5" /> Memorised
             </span>
           ) : (
-            <span className="text-xs text-muted">{verse ? `Juz ${verse.juz}` : ""}</span>
+            <span className="mr-auto text-xs text-muted">{verse ? `Juz ${verse.juz}` : ""}</span>
           )}
           <button
             onClick={toggleKids}
@@ -374,6 +452,15 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
             }`}
           >
             <Baby className="h-4 w-4" /> Kids mode{kids ? " on" : ""}
+          </button>
+          <button
+            onClick={() => setShowSettings((s) => !s)}
+            aria-expanded={showSettings}
+            aria-controls="loop-settings"
+            aria-label="Settings: repeats, pause, speed, reciter, language"
+            className={`ml-auto flex h-11 w-11 items-center justify-center rounded-full text-green ring-1 ring-green/15 hover:ring-gold ${showSettings ? "bg-green-soft" : ""}`}
+          >
+            <SlidersHorizontal className="h-4 w-4" />
           </button>
         </div>
         {loadError && (
@@ -417,19 +504,43 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
                     {verse.words.slice(p.from - 1, p.to).map((w) => {
                       const live = liveWord === w.position;
                       const picked = exact && sel && w.position >= sel.lo && w.position <= sel.hi;
-                      const hidden = step?.hidden && w.position >= step.from && w.position <= step.to;
+                      const rs = reciting ? (listens ? recitation.status[w.position - 1] : revealed.has(w.position) ? "ok" : "pending") : null;
+                      const isNext = reciting && listens && recitation.next === w.position - 1 && !reciteResult;
+                      const hidden =
+                        (step?.hidden && w.position >= step.from && w.position <= step.to) ||
+                        (rs === "pending" && !hints.has(w.position));
+                      const tone =
+                        rs === "ok"
+                          ? hints.has(w.position) ? "bg-gold-soft" : "bg-green-soft/70"
+                          : rs === "fixed"
+                            ? "bg-gold-soft"
+                            : rs === "wrong" || rs === "missed"
+                              ? "word-wrong bg-wrong-soft text-wrong ring-1 ring-wrong/40"
+                              : "";
                       return (
                         <button
                           key={w.position}
                           onClick={() => tapWord(w.position)}
-                          aria-label={`Word ${w.position}: ${w.meaning}`}
+                          aria-label={
+                            rs && rs !== "pending"
+                              ? `Word ${w.position}: ${rs === "ok" ? "correct" : rs === "fixed" ? "corrected" : rs === "missed" ? "missed" : "mistake"}`
+                              : rs === "pending"
+                                ? `Word ${w.position}: not recited yet`
+                                : `Word ${w.position}: ${w.meaning}`
+                          }
                           className={[
                             "flex min-h-11 flex-col items-center rounded-2xl px-1.5 py-1 transition-colors duration-200",
-                            live && !hidden ? "word-live bg-gold text-paper" : picked ? "bg-gold-soft" : "hover:bg-green-soft/60",
+                            rs
+                              ? `${tone} ${isNext ? "word-next" : ""}`
+                              : live && !hidden
+                                ? "word-live bg-gold text-paper"
+                                : picked
+                                  ? "bg-gold-soft"
+                                  : "hover:bg-green-soft/60",
                           ].join(" ")}
                         >
                           <span className={`block leading-[2.1] ${arabicSize} ${hidden ? "word-hidden" : ""}`}>{w.text}</span>
-                          {showMeaning && !kids && !hidden && (
+                          {showMeaning && !kids && !hidden && !reciting && (
                             <span
                               dir={language.words && language.rtl ? "rtl" : "ltr"}
                               className={`max-w-28 pb-1 font-sans text-xs leading-tight ${live ? "text-paper" : "text-muted"}`}
@@ -444,7 +555,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
                 );
               })}
             </div>
-            {!practising && (
+            {!practising && !reciting && (
               <p dir={language.rtl ? "rtl" : "ltr"} lang={language.code} className="mt-6 text-center text-sm leading-relaxed text-muted">
                 {verse.translation}
               </p>
@@ -459,7 +570,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
         </p>
       )}
 
-      {!practising && verse && (
+      {!practising && !reciting && verse && (
         <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-sm text-muted">
           <span>
             {!hasTimings
@@ -528,7 +639,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
           </div>
         )}
 
-        {showSettings && !practising && (
+        {showSettings && !practising && !reciting && (
           <div id="loop-settings" className="mb-3 grid gap-4 border-b border-paper/10 px-1 pb-4 sm:grid-cols-3">
             <Chips label="Repeat" options={REPEAT_OPTIONS} value={repeats} format={(n) => (n === Infinity ? "∞" : `${n}×`)} onChange={(v) => set("repeats", v)} />
             <Chips label="Pause" options={GAP_OPTIONS} value={gapMs} format={(n) => (n === 0 ? "None" : `${n / 1000}s`)} onChange={(v) => set("gapMs", v)} />
@@ -576,14 +687,69 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
             </button>
             <button
               onClick={share}
-              className="flex min-h-11 items-center gap-2 self-end justify-self-start rounded-full border border-paper/30 px-4 text-sm hover:bg-paper/10 sm:hidden"
+              className="flex min-h-11 items-center gap-2 self-end justify-self-start rounded-full border border-paper/30 px-4 text-sm hover:bg-paper/10"
             >
               {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />} {copied ? "Link copied" : "Share this loop"}
             </button>
           </div>
         )}
 
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        {reciting && (
+          <div className="mb-3 px-1" aria-live="polite">
+            {reciteResult ? (
+              reciteResult.mistakes.length === 0 ? (
+                <div className="flex items-center gap-3">
+                  <StarMark className="pop h-9 w-9 shrink-0 text-gold" />
+                  <div>
+                    <p className="font-display text-xl font-semibold text-gold">MashaAllah, every word!</p>
+                    <p className="text-sm text-paper/80">
+                      {keepGoing && nextKey ? "On to the next ayah. Keep reciting." : "+2 stars. Saved as memorised."}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <p className="font-display text-xl font-semibold text-gold">
+                    {reciteResult.mistakes.length} {reciteResult.mistakes.length === 1 ? "word" : "words"} to work on
+                  </p>
+                  <p className="text-sm text-paper/80">
+                    They are marked in red and saved to your weak spots. Loop them, then try again.
+                  </p>
+                </div>
+              )
+            ) : (
+              <div className="flex items-center gap-3">
+                <span className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gold text-night ${recitation.listening ? "mic-pulse" : ""}`}>
+                  <Mic className="relative h-5 w-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-display text-lg font-semibold text-gold">
+                    {!listens
+                      ? "Recite, then tap to check"
+                      : recitation.listening
+                        ? kids
+                          ? "I'm listening. Go!"
+                          : "Listening. Recite from memory."
+                        : "Starting the microphone…"}
+                  </p>
+                  <p className="truncate text-sm text-paper/75" dir={recitation.heard ? "rtl" : "ltr"}>
+                    {!listens
+                      ? "Your browser can't listen, so tap each hidden word after you say it."
+                      : recitation.heard || "Words appear as you say them. Mistakes show in red."}
+                  </p>
+                </div>
+                {listens && (
+                  <p className="shrink-0 text-sm tabular-nums text-paper/70">
+                    {recitation.next}/{expected.length}
+                  </p>
+                )}
+              </div>
+            )}
+            {recitation.error && <p className="mt-2 text-sm text-gold-soft">{recitation.error}</p>}
+          </div>
+        )}
+
+        <div className="flex items-center gap-2">
           {practising ? (
             <>
               <button
@@ -597,56 +763,82 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
                 <SkipForward className="h-4 w-4" /> Skip step
               </button>
             </>
+          ) : reciting ? (
+            reciteResult && reciteResult.mistakes.length > 0 ? (
+              <>
+                <button
+                  onClick={() => {
+                    const first = reciteResult.mistakes[0];
+                    const ph = phrases[phraseOf(first)] ?? { from: first, to: first };
+                    endRecite();
+                    setSelection({ a: ph.from, b: ph.to, open: false });
+                    loop(ph.from, ph.to);
+                  }}
+                  className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-gold px-3 text-sm font-semibold text-night sm:text-base"
+                >
+                  <Play className="h-4 w-4" /> Loop it
+                </button>
+                <button onClick={startRecite} className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full border border-paper/25 px-3 text-sm hover:bg-paper/10">
+                  <RotateCcw className="h-4 w-4" /> Again
+                </button>
+                <button onClick={endRecite} aria-label="Close recite" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-paper/25 hover:bg-paper/10">
+                  <X className="h-4 w-4" />
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  id="primary-play"
+                  onClick={endRecite}
+                  className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-paper px-4 font-semibold text-green"
+                >
+                  <Square className="h-4 w-4" /> Stop
+                </button>
+                {listens && !reciteResult && (
+                  <button
+                    onClick={() => setHints((h) => new Set(h).add(recitation.next + 1))}
+                    className="flex min-h-12 items-center gap-2 rounded-full border border-paper/25 px-4 text-sm hover:bg-paper/10"
+                  >
+                    <Lightbulb className="h-4 w-4" /> Hint
+                  </button>
+                )}
+                <button
+                  onClick={() => setKeepGoing((k) => !k)}
+                  aria-pressed={keepGoing}
+                  className={`flex min-h-12 items-center gap-1.5 rounded-full px-3 text-sm ${keepGoing ? "bg-paper/15" : "border border-paper/25"}`}
+                >
+                  {keepGoing ? <Check className="h-4 w-4" /> : null} Next ayah
+                </button>
+              </>
+            )
           ) : (
             <>
-              <button
+              <ModeButton
                 id="primary-play"
                 onClick={togglePlay}
                 disabled={!verse}
-                className={`flex min-h-12 flex-1 items-center justify-center gap-2 min-w-0 whitespace-nowrap rounded-full px-3 text-sm font-semibold sm:text-base transition-colors disabled:opacity-50 ${
-                  player.playing ? "bg-paper text-green" : sel ? "bg-gold text-night hover:bg-gold-soft" : "border border-paper/25 hover:bg-paper/10"
-                }`}
-              >
-                {player.playing ? (
-                  <>
-                    <Square className="h-4 w-4" /> Stop
-                    <span className="font-normal tabular-nums text-muted">
-                      {player.loading ? "· loading" : `· ${player.round}${repeats === Infinity ? "" : `/${repeats}`}`}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Play className="h-4 w-4 shrink-0" /> {sel ? `Loop ${selLabel}` : "Listen"}
-                  </>
-                )}
-              </button>
-              {hasTimings && !player.playing && (
-                <button
+                tone={player.playing ? "on" : sel ? "primary" : "plain"}
+                icon={player.playing ? Square : Play}
+                label={
+                  player.playing
+                    ? player.loading
+                      ? "Loading"
+                      : `Stop · ${player.round}${repeats === Infinity ? "" : `/${repeats}`}`
+                    : sel
+                      ? `Loop ${selLabel}`
+                      : "Listen"
+                }
+              />
+              {hasTimings && (
+                <ModeButton
                   onClick={startPractice}
-                  disabled={!verse}
-                  className={`flex min-h-12 flex-1 items-center justify-center gap-2 min-w-0 whitespace-nowrap rounded-full px-3 text-sm font-semibold sm:text-base transition-colors ${
-                    sel ? "border border-paper/25 hover:bg-paper/10" : "bg-gold text-night hover:bg-gold-soft"
-                  }`}
-                >
-                  <GraduationCap className="h-5 w-5" /> {kids ? "Learn it!" : "Memorise"}
-                </button>
+                  disabled={!verse || player.playing}
+                  tone={sel ? "plain" : "primary"}
+                  icon={GraduationCap}
+                  label={kids ? "Learn it" : "Memorise"}
+                />
               )}
-              <button
-                onClick={() => setShowSettings((s) => !s)}
-                aria-expanded={showSettings}
-                aria-controls="loop-settings"
-                aria-label="Settings: repeats, pause, speed, reciter"
-                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-paper/25 hover:bg-paper/10 ${showSettings ? "bg-paper/15" : ""}`}
-              >
-                <SlidersHorizontal className="h-4 w-4" />
-              </button>
-              <button
-                onClick={share}
-                aria-label={copied ? "Link copied" : "Share this loop"}
-                className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-full border border-paper/25 hover:bg-paper/10 sm:flex"
-              >
-                {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
-              </button>
+              <ModeButton onClick={startRecite} disabled={!verse} tone="plain" icon={Mic} label="Recite" />
             </>
           )}
         </div>
@@ -669,6 +861,40 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
         />
       )}
     </div>
+  );
+}
+
+function ModeButton({
+  id,
+  onClick,
+  disabled,
+  tone,
+  icon: Icon,
+  label,
+}: {
+  id?: string;
+  onClick: () => void;
+  disabled?: boolean;
+  tone: "primary" | "plain" | "on";
+  icon: typeof Play;
+  label: string;
+}) {
+  return (
+    <button
+      id={id}
+      onClick={onClick}
+      disabled={disabled}
+      className={`flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1.5 text-xs font-semibold transition-colors disabled:opacity-40 sm:text-sm ${
+        tone === "primary"
+          ? "bg-gold text-night hover:bg-gold-soft"
+          : tone === "on"
+            ? "bg-paper text-green"
+            : "bg-paper/10 text-paper hover:bg-paper/20"
+      }`}
+    >
+      <Icon className="h-5 w-5" />
+      <span className="max-w-full truncate">{label}</span>
+    </button>
   );
 }
 
