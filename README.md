@@ -31,8 +31,9 @@ No account and no install. Chrome or Edge works best for reciting.
 2. **Memorise:** press **Memorise** for a guided lesson: listen, say it back, recite with the words hidden.
 3. **Recite:** press **Recite**, allow the microphone, and recite. Words appear as you say them. Say one wrong and Takrar tells you why, then listens while you say it again.
 4. **Read along:** open [Ya-Sin](https://takrar.vercel.app/read?v=36:1) and press **Play the surah**. The recited word lights up and the page follows.
-5. **Kids mode:** [Al-Ikhlas for kids](https://takrar.vercel.app/loop?v=112:1&kids=1).
-6. **Quran ID (optional):** press **Sign in** at the top. Production access is in review with the Quran Foundation, so sign-in uses their test server for now; you can create a free account there.
+5. **Circles:** open [Circles](https://takrar.vercel.app/circles), start one for your family, and send the link. Anything you practise then shows on the circle's board.
+6. **Kids mode:** [Al-Ikhlas for kids](https://takrar.vercel.app/loop?v=112:1&kids=1).
+7. **Quran ID (optional):** press **Sign in** at the top. Production access is in review with the Quran Foundation, so sign-in uses their test server for now; you can create a free account there.
 
 ## What it does
 
@@ -47,6 +48,7 @@ No account and no install. Chrome or Edge works best for reciting.
 | **Weak spots** | Words you slipped on stay outlined until you recite that ayah clean. |
 | **Paper mushaf log** | Read from your own printed mushaf? Log where you stopped in two taps. |
 | **Ramadan nights** | Thirty nights as stars, lit on nights you practised. A countdown before Ramadan, the last ten nights marked, and a night theme for taraweeh and suhoor. |
+| **Circles** | A family, halaqah or class shares one ayah of the week. Members join with a link or a 6-letter code and see who has practised it and who can recite it. No accounts or emails: just the names people choose. |
 | **Quran ID** | Optional sign-in. What you read, memorise and recite counts toward your Quran.com streak, and your place is saved there. |
 
 ## Quran Foundation APIs
@@ -67,12 +69,13 @@ We checked every reciter's word timings against their audio. Two whose timings d
 - **Keys stay on the server.** Route handlers in `src/app/api` call the Quran Foundation. The Quran ID session is kept in a sealed (AES-GCM), httpOnly cookie.
 - **Looping** plays a time window inside the surah's audio, checked every animation frame, so it stops before the next word starts.
 - **Reciting** uses the browser's speech recognition (`ar-SA`). Takrar compares what it hears with the Uthmani text using a weighted letter distance: letters that sound alike and long vowels are forgiven, and any other changed letter counts as a mistake. It matches the Quran's own plain spelling for all 554 words tested, and it handles the way Android repeats earlier words.
+- **Circles** are stored in Postgres (Neon). Only circle names, the names members choose and which days they practised are kept.
 - **Privacy and content rules.** Progress is saved on the device, so no account is needed. Quran text and audio are always fetched live and never stored in this repository, and the server caches them for no more than a few hours, well within the Quran Foundation's 7-day limit.
 
 ## Run it locally
 
 ```bash
-cp .env.example .env.local   # add your Quran Foundation client ID and secret
+cp .env.example .env.local   # Quran Foundation client ID and secret; DATABASE_URL for Circles
 npm install
 npm run dev                  # http://localhost:3000
 ```
@@ -81,8 +84,8 @@ Keys come from [dev-console.quran.foundation](https://dev-console.quran.foundati
 
 ## Next
 
-- **Circles:** a family, halaqah or class shares an ayah of the week and sees who practised.
 - **Production Quran ID** once the Quran Foundation approves it.
+- **Circle reminders:** a gentle nudge to members who haven't practised the week's ayah.
 
 ## Made by
 

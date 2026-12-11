@@ -15,7 +15,7 @@ export default function ReadPage({ searchParams }: PageProps<"/read">) {
   return (
     <>
       <SiteNav active="read" />
-      <main id="main" className="mx-auto w-full max-w-3xl flex-1 px-3 pb-8 pt-4 sm:px-6 sm:pt-6">
+      <main id="main" className="mx-auto w-full max-w-3xl flex-1 px-3 pb-28 pt-4 sm:pb-8 sm:px-6 sm:pt-6">
         <h1 className="sr-only">Read a surah with Takrar</h1>
         <Suspense fallback={<p className="py-20 text-center text-muted">Loading…</p>}>
           <Reader searchParams={searchParams} />

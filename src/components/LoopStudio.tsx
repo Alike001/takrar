@@ -19,6 +19,7 @@ import {
   SkipForward,
   SlidersHorizontal,
   Square,
+  Users,
   X,
 } from "lucide-react";
 import type { Chapter, Reciter, VersePayload } from "@/lib/types";
@@ -145,6 +146,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
         } else {
           setFix(null);
           setReciteResult({ mistakes: [] });
+          track(verseKey, 10, "clean");
           const key = nextKeyRef.current;
           if (key) setTimeout(() => recitingRef.current && goToRef.current?.(key), 1600);
         }
@@ -159,7 +161,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
     }
     const mistakes = status.flatMap((st, i) => (st === "ok" && !hints.has(i + 1) ? [] : [i + 1]));
     const result = { mistakes };
-    track(verseKey, 20 + status.length * 2);
+    track(verseKey, 20 + status.length * 2, mistakes.length ? "recite" : "clean");
     setFinal({ status, heard });
     setReciteResult(result);
     setProgress((p) => {
@@ -363,7 +365,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
     const w = lo !== null && hi !== null && hasTimings ? windowFor(lo, hi) : { startMs: verse.from, endMs: verse.to };
     if (!w) return;
     markPractised();
-    track(verseKey, Math.max(5, (w.endMs - w.startMs) / 1000) * Math.min(repeats, 5));
+    track(verseKey, Math.max(5, (w.endMs - w.startMs) / 1000) * Math.min(repeats, 5), "listen");
     player.play({ ...w, repeats, gapMs, rate });
   };
 
@@ -413,7 +415,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
 
   const finishPractice = () => {
     const earned = phrases.length + 3;
-    track(verseKey, 60 + phrases.length * 20);
+    track(verseKey, 60 + phrases.length * 20, "memorise");
     setStepIdx(null);
     setProgress((p) => ({
       ...p,
@@ -846,7 +848,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
       )}
 
       {/* The control dock stays in reach of the thumb */}
-      <section ref={dockRef} className="pattern-night sticky bottom-3 z-20 rounded-[28px] p-3 text-paper shadow-2xl shadow-black/25 sm:p-4">
+      <section ref={dockRef} className="pattern-night sticky bottom-[84px] z-20 rounded-[28px] sm:bottom-3 p-3 text-paper shadow-2xl shadow-black/25 sm:p-4">
         {practising && copy && (
           <div className="mb-3 px-1" aria-live="polite">
             <div className="flex items-baseline justify-between gap-3">
@@ -1149,6 +1151,17 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
               goTo(after ?? keys[0]);
             }}
           />
+          <a
+            href="/circles"
+            className="flex items-center gap-3 rounded-2xl bg-paper/70 px-4 py-3 ring-1 ring-green/10 hover:ring-gold"
+          >
+            <Users className="h-5 w-5 shrink-0 text-gold" />
+            <span className="flex-1 text-sm text-ink">
+              <b className="text-green">Memorise with others.</b> Start a circle for your family, halaqah or class: one
+              ayah a week, and see who has learned it.
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted" />
+          </a>
           <SignInNudge />
         </div>
       )}

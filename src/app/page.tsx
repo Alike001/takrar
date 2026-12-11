@@ -11,7 +11,6 @@ import {
   Headphones,
   Languages,
   Mic,
-  Link2,
   MousePointerClick,
   Turtle,
   Users,
@@ -51,14 +50,11 @@ const live = [
   { icon: Baby, title: "Kids mode", body: "Its own bright look, big letters, each phrase in its own colour, short surahs first and stars for every step." },
   { icon: Turtle, title: "Slow it down", body: "Slow speed, longer pauses, and 17 reciters whose timings we checked against their audio." },
   { icon: Languages, title: "Meaning under every word", body: "Word-by-word English and the full translation, so you know what you're saying." },
-  { icon: Link2, title: "Share a loop", body: "Send a link that opens on that exact phrase, to a friend, a child or your halaqah." },
+  { icon: Users, title: "Circles", body: "A family, halaqah or class shares an ayah of the week and sees who has practised it and who can recite it." },
   { icon: BookOpen, title: "Paper mushaf log", body: "Read from your own mushaf? Log where you stopped in two taps. Any print: Madinah, South Asian or your own." },
   { icon: CalendarHeart, title: "A khatam plan that bends", body: "Pick a finish date. Miss a day and the rest is spread out gently, never piled up." },
 ];
 
-const coming = [
-  { icon: Users, title: "Circles", body: "Family, halaqah or class: share this week's ayah, split a khatam, see who practised." },
-];
 
 export default function Home() {
   return (
@@ -194,18 +190,6 @@ export default function Home() {
             ))}
           </ul>
 
-          <p className="mt-16 text-sm font-semibold uppercase tracking-wider text-gold">
-            Arriving during build week
-          </p>
-          <ul className="mt-6 grid gap-4 sm:grid-cols-2">
-            {coming.map((f) => (
-              <li key={f.title} className="rounded-3xl border border-dashed border-paper/20 p-5">
-                <f.icon className="h-5 w-5 text-gold/80" />
-                <h3 className="mt-3 font-semibold">{f.title}</h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-paper/65">{f.body}</p>
-              </li>
-            ))}
-          </ul>
         </div>
       </section>
 

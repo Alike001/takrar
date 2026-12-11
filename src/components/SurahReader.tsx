@@ -181,7 +181,7 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
   const showBasmala = chapterNo !== 1 && chapterNo !== 9;
 
   return (
-    <div className="pb-32">
+    <div className="pb-40 sm:pb-32">
       {/* Which surah: one button opens search, arrows go to the surah before or after */}
       <div className="flex items-center gap-2">
         <button
@@ -392,7 +392,7 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
       <p className="mt-4 text-center text-xs text-muted">Quran text, translation and recitation from the Quran Foundation.</p>
 
       {/* Player: thumb-reach, always the same place */}
-      <div className="fixed inset-x-0 bottom-3 z-20 px-3">
+      <div className="fixed inset-x-0 bottom-[84px] z-20 px-3 sm:bottom-3">
         <div className="pattern-night mx-auto flex max-w-xl items-center gap-2 rounded-[28px] p-2.5 text-paper shadow-2xl shadow-black/25">
           <button
             id="read-play"
