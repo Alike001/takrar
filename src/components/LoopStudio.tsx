@@ -26,6 +26,7 @@ import { useLoopPlayer } from "@/lib/useLoopPlayer";
 import { canListen, useRecitation } from "@/lib/useRecitation";
 import { explain, type WordStatus } from "@/lib/arabic";
 import { splitPhrases } from "@/lib/phrases";
+import { track } from "@/lib/sync";
 import { buildPlan, stepCopy, type Step } from "@/lib/practice";
 import { KIDS_PICKS, RAMADAN_PICKS } from "@/lib/picks";
 import { LANGUAGES, langOf } from "@/lib/languages";
@@ -158,6 +159,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
     }
     const mistakes = status.flatMap((st, i) => (st === "ok" && !hints.has(i + 1) ? [] : [i + 1]));
     const result = { mistakes };
+    track(verseKey, 20 + status.length * 2);
     setFinal({ status, heard });
     setReciteResult(result);
     setProgress((p) => {
@@ -361,6 +363,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
     const w = lo !== null && hi !== null && hasTimings ? windowFor(lo, hi) : { startMs: verse.from, endMs: verse.to };
     if (!w) return;
     markPractised();
+    track(verseKey, Math.max(5, (w.endMs - w.startMs) / 1000) * Math.min(repeats, 5));
     player.play({ ...w, repeats, gapMs, rate });
   };
 
@@ -410,6 +413,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
 
   const finishPractice = () => {
     const earned = phrases.length + 3;
+    track(verseKey, 60 + phrases.length * 20);
     setStepIdx(null);
     setProgress((p) => ({
       ...p,

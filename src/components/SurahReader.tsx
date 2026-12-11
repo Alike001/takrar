@@ -8,6 +8,7 @@ import { useLoopPlayer } from "@/lib/useLoopPlayer";
 import { langOf } from "@/lib/languages";
 import { loadPrefs, loadProgress, savePrefs, saveProgress, today } from "@/lib/store";
 import AyahPicker from "./AyahPicker";
+import { track } from "@/lib/sync";
 
 const LAST_READ = "takrar:read"; // the last ayah read, to open where the reader stopped
 const arabicDigits = (n: number) => String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]);
@@ -98,6 +99,14 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
     const w = v.segments.find((s) => t >= s[1] && t < s[2])?.[0] ?? null;
     return { key: v.key, word: w };
   }, [player.positionMs, verses]);
+
+  // Each ayah heard counts as read on Quran.com, for a signed-in reader.
+  const liveKey = live?.key ?? null;
+  useEffect(() => {
+    if (!liveKey) return;
+    const v = verses.find((x) => x.key === liveKey);
+    if (v) track(v.key, Math.max(1, (v.to - v.from) / 1000));
+  }, [liveKey, verses]);
 
   // Remember the ayah being recited, to open there next time.
   useEffect(() => {
@@ -256,9 +265,23 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
           </div>
         )}
 
-        <div className={meaning ? "space-y-2" : "quran text-justify text-[1.9rem] leading-[2.4] sm:text-[2.2rem]"} dir="rtl">
-          {verses.map((v) => {
+        <div
+          className={meaning ? "space-y-2" : "quran text-justify text-[1.9rem] leading-[2.4] [text-align-last:center] sm:text-[2.2rem]"}
+          dir="rtl"
+        >
+          {verses.map((v, vi) => {
             const here = live?.key === v.key || (!live && current === v.key);
+            // While the reciter plays, the other ayat step back so the eye stays on one.
+            const dim = player.playing && live && live.key !== v.key ? "opacity-40" : "";
+            const newPage = vi > 0 && verses[vi - 1].page !== v.page;
+            const divider = newPage && (
+              <span dir="ltr" className="my-3 flex items-center gap-3 font-sans text-xs font-medium text-muted" aria-hidden="true">
+                <span className="h-px flex-1 bg-gold/40" />
+                page {v.page}
+                {verses[vi - 1].juz !== v.juz ? ` · juz ${v.juz}` : ""}
+                <span className="h-px flex-1 bg-gold/40" />
+              </span>
+            );
             const arabic = (
               <>
                 {v.words.map((w) => {
@@ -308,8 +331,9 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
               <section
                 key={v.key}
                 id={`a-${v.key}`}
-                className={`scroll-mt-28 rounded-3xl px-2 py-3 transition-colors sm:px-4 ${here ? "bg-gold-soft/60" : ""}`}
+                className={`scroll-mt-28 rounded-3xl px-2 py-3 transition-[opacity,background-color] duration-500 sm:px-4 ${here ? "bg-gold-soft/50" : ""} ${dim}`}
               >
+                {divider}
                 <button
                   onClick={() => setMenu(menu === v.key ? null : v.key)}
                   className="quran block w-full text-right text-[1.75rem] leading-[2.3] text-ink sm:text-[2rem]"
@@ -324,7 +348,8 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
                 </p>
               </section>
             ) : (
-              <span key={v.key} id={`a-${v.key}`} className={`scroll-mt-28 rounded-xl transition-colors ${here ? "bg-gold-soft/60" : ""}`}>
+              <span key={v.key} id={`a-${v.key}`} className={`scroll-mt-28 transition-opacity duration-500 ${dim}`}>
+                {divider && <span className="block">{divider}</span>}
                 <span role="button" tabIndex={0} onClick={() => setMenu(menu === v.key ? null : v.key)} className="cursor-pointer">
                   {arabic}
                 </span>

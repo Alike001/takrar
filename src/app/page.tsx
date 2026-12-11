@@ -13,13 +13,13 @@ import {
   Mic,
   Link2,
   MousePointerClick,
-  Search,
   Turtle,
   Users,
   UserRoundCheck,
 } from "lucide-react";
 import HeroDemo from "@/components/HeroDemo";
 import DemoReel from "@/components/DemoReel";
+import PhoneShowcase from "@/components/PhoneShowcase";
 import SiteNav from "@/components/SiteNav";
 import { StarMark } from "@/components/Logo";
 
@@ -47,7 +47,7 @@ const live = [
   { icon: Bookmark, title: "Weak spots", body: "Words you slipped on while reciting are saved and outlined, until you recite that ayah clean." },
   { icon: GraduationCap, title: "Memorise mode", body: "A guided lesson for any ayah: listen, say it back, recite with the words covered, join the phrases." },
   { icon: MousePointerClick, title: "One-tap phrases", body: "Phrases follow the mushaf's own pause marks. Want something finer? Pick exact words." },
-  { icon: Search, title: "Find any ayah fast", body: "Type “Yasin”, “kursi”, “67” or “2:255”. Ramadan favourites are one tap away." },
+  { icon: UserRoundCheck, title: "Quran ID sign-in", body: "Optional. Sign in with your Quran.com account and what you read, memorise and recite here counts toward your streak there." },
   { icon: Baby, title: "Kids mode", body: "Its own bright look, big letters, each phrase in its own colour, short surahs first and stars for every step." },
   { icon: Turtle, title: "Slow it down", body: "Slow speed, longer pauses, and 17 reciters whose timings we checked against their audio." },
   { icon: Languages, title: "Meaning under every word", body: "Word-by-word English and the full translation, so you know what you're saying." },
@@ -57,7 +57,6 @@ const live = [
 ];
 
 const coming = [
-  { icon: UserRoundCheck, title: "Quran ID sign-in", body: "Optional: your memorised ayat, mushaf reading and streak saved to your Quran.com account." },
   { icon: Users, title: "Circles", body: "Family, halaqah or class: share this week's ayah, split a khatam, see who practised." },
 ];
 
@@ -91,23 +90,31 @@ export default function Home() {
                   href="/loop"
                   className="flex min-h-12 items-center gap-2 rounded-full bg-gold px-6 font-semibold text-night transition-colors hover:bg-gold-soft"
                 >
-                  Start looping <ArrowRight className="h-4 w-4" />
+                  Start memorising <ArrowRight className="h-4 w-4" />
                 </Link>
                 <Link
-                  href="#how"
-                  className="flex min-h-12 items-center rounded-full border border-paper/25 px-6 text-paper transition-colors hover:bg-paper/10"
+                  href="/read"
+                  className="flex min-h-12 items-center gap-2 rounded-full border border-paper/25 px-6 text-paper transition-colors hover:bg-paper/10"
                 >
-                  How it works
+                  <BookOpenText className="h-4 w-4" /> Read a surah
+                </Link>
+                <Link
+                  href="/loop?v=112:1&kids=1"
+                  className="flex min-h-12 items-center gap-2 rounded-full border border-paper/25 px-6 text-paper transition-colors hover:bg-paper/10"
+                >
+                  <Baby className="h-4 w-4" /> For kids
                 </Link>
               </div>
               <p className="mt-6 text-sm text-paper/60">
-                Free. No sign-up. All 114 surahs and 20 reciters. Logs your paper mushaf too.
+                Free. No sign-up. All 114 surahs and 17 reciters. Logs your paper mushaf too.
               </p>
             </div>
             <HeroDemo />
           </section>
         </main>
       </div>
+
+      <PhoneShowcase />
 
       {/* The problem, in people's own words */}
       <section className="pattern-paper border-b border-green/10">

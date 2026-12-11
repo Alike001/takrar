@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BookOpen, BookOpenText, GraduationCap } from "lucide-react";
 import Logo from "./Logo";
 import ThemeToggle from "./ThemeToggle";
+import Account from "./Account";
 
 const TABS = [
   { id: "read", href: "/read", label: "Read", icon: BookOpenText },
@@ -24,7 +25,8 @@ export default function SiteNav({ dark = false, active }: { dark?: boolean; acti
         </Link>
         {active ? (
           // Inside the app: two tabs, always in the same place.
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+          <Account back={`/${active}`} />
           <ThemeToggle />
           <div className="flex rounded-full bg-green-soft p-1" role="list">
             {TABS.map((t) => (

@@ -29,30 +29,44 @@ function distance(a: string, b: string) {
   return row[b.length];
 }
 
-// Close enough to count as the same word. Short words must match exactly
-// once a leading و/ف is allowed for; longer ones may differ by a letter or two
-// (Uthmani spellings such as صلوة / صلاة).
-// Letters that phone speech recognition often swaps, because everyday
-// dialects say them alike (ث/س, ذ/ز, ض/د, ق/ك…). Folding them keeps a
-// correct recitation from being marked wrong for the recogniser's spelling.
-const FOLD: Record<string, string> = {
-  ث: "س", ص: "س", ذ: "ز", ظ: "ز", ض: "د", ط: "ت", ح: "ه", ع: "ا", ق: "ك", غ: "خ",
-};
-const fold = (s: string) => s.replace(/[ثصذظضطحعقغ]/g, (c) => FOLD[c]);
+const VOWEL = new Set(["ا", "و", "ي"]);
+const SIMILAR = new Set(["ثس", "صس", "ثص", "ذز", "ظز", "ذظ", "ضد", "ضظ", "طت", "حه", "عا", "قك", "غخ", "وا", "يا", "وي", "هت"]);
 
+// Edit distance where the differences phone recognisers and Uthmani spelling
+// cause cost little: a long vowel added or dropped (كتب / كتاب), or a letter
+// swapped for one that sounds alike in everyday dialects (ث/س, ض/د). Any
+// other changed letter costs a full point, so عليم is not taken for عظيم.
+function cost(a: string, b: string) {
+  const row = Array.from({ length: b.length + 1 }, (_, j) => (j === 0 ? 0 : 0));
+  for (let j = 1; j <= b.length; j++) row[j] = row[j - 1] + (VOWEL.has(b[j - 1]) ? 0.4 : 1);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = row[0];
+    row[0] += VOWEL.has(a[i - 1]) ? 0.4 : 1;
+    for (let j = 1; j <= b.length; j++) {
+      const tmp = row[j];
+      const x = a[i - 1];
+      const y = b[j - 1];
+      const sub = x === y ? 0 : SIMILAR.has(x + y) || SIMILAR.has(y + x) ? 0.35 : 1;
+      row[j] = Math.min(row[j] + (VOWEL.has(x) ? 0.4 : 1), row[j - 1] + (VOWEL.has(y) ? 0.4 : 1), prev + sub);
+      prev = tmp;
+    }
+  }
+  return row[b.length];
+}
+
+// Close enough to count as the same word. A leading و/ف is allowed for; then
+// short words may only differ in a sound-alike letter or a long vowel, and
+// longer ones by a little more.
 export function sameWord(said: string, expected: string) {
   const a = normalize(said);
   const b = normalize(expected);
   if (!a || !b) return false;
   if (a === b) return true;
   const strip = (s: string) => s.replace(/^[وف]/, "");
-  if (strip(a) === strip(b)) return true;
-  const fa = fold(a);
-  const fb = fold(b);
-  if (fa === fb || strip(fa) === strip(fb)) return true;
-  const longest = Math.max(a.length, b.length);
-  if (longest <= 3) return false;
-  return 1 - distance(fa, fb) / longest >= 0.65;
+  const c = Math.min(cost(a, b), cost(strip(a), strip(b)));
+  const len = Math.max(a.length, b.length);
+  const allowed = len <= 3 ? 0.4 : len <= 5 ? 0.8 : len <= 8 ? 1.2 : 1.8;
+  return c <= allowed;
 }
 
 export type WordStatus = "pending" | "ok" | "fixed" | "wrong" | "missed";
@@ -71,9 +85,7 @@ export type AlignOptions = {
 };
 
 // What readers often say before an ayah: the isti'adha and the basmala.
-const OPENINGS = new Set(
-  ["أعوذ", "بالله", "من", "الشيطان", "الرجيم", "بسم", "الله", "الرحمن", "الرحيم"].map((w) => fold(normalize(w))),
-);
+const OPENINGS = ["أعوذ", "بالله", "من", "الشيطان", "الرجيم", "بسم", "الله", "الرحمن", "الرحيم"];
 
 // Walk through what was said and mark each expected word. Run on the whole
 // transcript every time, so changing interim results never double count.
@@ -111,7 +123,7 @@ export function align(said: string[], expected: string[], opts: AlignOptions | b
       matched++;
     } else if (last) {
       // Still being said: wait.
-    } else if (matched === 0 && (skipped < lead || OPENINGS.has(fold(normalize(w))))) {
+    } else if (matched === 0 && (skipped < lead || OPENINGS.some((o) => sameWord(w, o)))) {
       // Words before the ayah starts: the end of the one before, a basmala.
       skipped++;
     } else {
