@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { align, type AlignOptions, type WordStatus } from "./arabic";
+import { align, normalize, type AlignOptions, type WordStatus } from "./arabic";
 
 // The browser's own speech recognition (Chrome, Edge, Safari). Not in every
 // browser's type definitions, so it is described here.
@@ -20,7 +20,7 @@ type Recognition = {
 
 type SpeechResult = { isFinal: boolean; length?: number } & ArrayLike<{ transcript: string }>;
 
-const words = (t: string) => t.trim().split(/\s+/).filter(Boolean);
+const words = (t: string) => t.trim().split(/\s+/).filter((w) => normalize(w).length > 0);
 
 // The browser offers a few guesses for each stretch of speech. Take the one
 // that fits the ayah best, so an everyday Arabic word does not win over
@@ -38,6 +38,14 @@ function bestGuess(res: SpeechResult, before: string[], expected: string[], opts
     }
   }
   return best;
+}
+
+// Chrome on Android often sends each new result with everything said so far
+// in it, not just the new words. When a result starts with what we already
+// have, keep only what is new, so nothing is counted twice.
+function joinOn(have: string[], next: string[]) {
+  if (have.length && next.length >= have.length && have.every((w, i) => normalize(w) === normalize(next[i]))) return next;
+  return [...have, ...next];
 }
 
 const SETTLE_MS = 1100; // a pause this long means the last word is finished
@@ -115,15 +123,20 @@ export function useRecitation(
       // phrase the browser sends again is never counted twice.
       const exp = expectedRef.current;
       const o = optsRef.current;
-      let finals = [...carried.current];
+      const before = carried.current;
+      let session: string[] = []; // this session's finished words
       let interim: string[] = [];
       for (let k = 0; k < e.results.length; k++) {
         const res = e.results[k];
         if (res.isFinal) {
-          if (!sessionFinals.current.has(k)) sessionFinals.current.set(k, bestGuess(res, finals, exp, o));
-          finals = [...finals, ...sessionFinals.current.get(k)!];
-        } else interim = [...interim, ...bestGuess(res, [...finals, ...interim], exp, { ...o, tentative: true })];
+          if (!sessionFinals.current.has(k)) sessionFinals.current.set(k, bestGuess(res, [...before, ...session], exp, o));
+          session = joinOn(session, sessionFinals.current.get(k)!);
+        } else {
+          const guess = bestGuess(res, [...before, ...session, ...interim], exp, { ...o, tentative: true });
+          interim = joinOn([...session, ...interim], guess).slice(session.length);
+        }
       }
+      const finals = [...before, ...session];
       const now = [...finals, ...interim];
       setSaid(now);
       // The last word may still be mid-speech: judge it only after a pause.
@@ -195,7 +208,7 @@ export function useRecitation(
     setSaid([]);
   }, []);
 
-  return { start, stop, reset, listening, error, status, heardFor: heard, next, done, heard: said.slice(-4).join(" ") };
+  return { start, stop, reset, listening, error, status, heardFor: heard, next, done, heard: said.slice(-6).join(" ") };
 }
 
 export type { WordStatus };

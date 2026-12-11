@@ -9,6 +9,7 @@ import { langOf } from "@/lib/languages";
 import { loadPrefs, loadProgress, savePrefs, saveProgress, today } from "@/lib/store";
 import AyahPicker from "./AyahPicker";
 import { track } from "@/lib/sync";
+import SignInNudge from "./SignInNudge";
 
 const LAST_READ = "takrar:read"; // the last ayah read, to open where the reader stopped
 const arabicDigits = (n: number) => String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]);
@@ -238,8 +239,17 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
       {/* The page: an illuminated surah heading, then the ayat */}
       <article className="frame-illuminated mt-4 rounded-[28px] bg-paper px-4 py-6 shadow-sm sm:px-10 sm:py-10">
         <header className="mx-auto mb-6 max-w-md text-center">
-          <div className="surah-band mx-auto flex items-center justify-center rounded-full px-6 py-2">
-            <span className="quran text-3xl text-green sm:text-4xl">{chapter?.arabic ?? "…"}</span>
+          {/* Surah title between two gold rules, as in a printed mushaf */}
+          <div className="flex items-center justify-center gap-3" aria-hidden="true">
+            <span className="h-px flex-1 bg-gradient-to-r from-transparent to-gold" />
+            <span className="text-lg text-gold">۞</span>
+            <span className="h-px flex-1 bg-gradient-to-l from-transparent to-gold" />
+          </div>
+          <h2 className="quran my-1 text-4xl leading-[1.8] text-green sm:text-5xl">{chapter ? `سُورَةُ ${chapter.arabic}` : "…"}</h2>
+          <div className="flex items-center justify-center gap-3" aria-hidden="true">
+            <span className="h-px flex-1 bg-gradient-to-r from-transparent to-gold" />
+            <span className="h-1.5 w-1.5 rotate-45 bg-gold" />
+            <span className="h-px flex-1 bg-gradient-to-l from-transparent to-gold" />
           </div>
           <p className="mt-2 text-sm text-muted">
             {chapter ? `${chapter.name} · ${chapter.meaning}` : ""}
@@ -376,6 +386,9 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
         )}
       </article>
 
+      <div className="mt-4">
+        <SignInNudge back="/read" />
+      </div>
       <p className="mt-4 text-center text-xs text-muted">Quran text, translation and recitation from the Quran Foundation.</p>
 
       {/* Player: thumb-reach, always the same place */}

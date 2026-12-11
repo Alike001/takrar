@@ -35,7 +35,7 @@ import AyahPicker from "./AyahPicker";
 import Celebration from "./Celebration";
 import { StarMark } from "./Logo";
 import Nights from "./Nights";
-import WeakSpots from "./WeakSpots";
+import SignInNudge from "./SignInNudge";
 import KidsPath from "./KidsPath";
 
 const REPEAT_OPTIONS = [3, 5, 10, Infinity];
@@ -996,7 +996,13 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
                       </span>{" "}
                       {mistakeNote.why} {reciteResult && !fix ? "Get ready to say that part again." : mistakeNote.tip}
                     </p>
-                  ) : (
+                  ) : null}
+                  {listens && recitation.listening && recitation.heard && mistakeNote ? (
+                    <p className="truncate text-xs text-paper/60" dir="rtl">
+                      <span dir="ltr">Heard: </span>
+                      {recitation.heard}
+                    </p>
+                  ) : mistakeNote ? null : (
                     <p className="truncate text-sm text-paper/75" dir={recitation.heard ? "rtl" : "ltr"}>
                       {!listens
                         ? "Your browser can't listen, so tap each hidden word after you say it."
@@ -1124,8 +1130,26 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
 
       {!kids && (
         <div className="space-y-3 pt-2">
-          <WeakSpots weak={progress.weak ?? {}} chapters={chapters} current={verseKey} onPick={goTo} />
-          <Nights days={progress.days} stars={progress.stars} />
+          <Nights
+            days={progress.days}
+            stars={progress.stars}
+            review={Object.keys(progress.weak ?? {}).length}
+            onReview={() => {
+              // The next ayah to review after this one, else the first.
+              const keys = Object.keys(progress.weak ?? {}).sort((x, y) => {
+                const [a1, b1] = x.split(":").map(Number);
+                const [a2, b2] = y.split(":").map(Number);
+                return a1 - a2 || b1 - b2;
+              });
+              const [c0, v0] = verseKey.split(":").map(Number);
+              const after = keys.find((k) => {
+                const [c, v] = k.split(":").map(Number);
+                return c > c0 || (c === c0 && v > v0);
+              });
+              goTo(after ?? keys[0]);
+            }}
+          />
+          <SignInNudge />
         </div>
       )}
 

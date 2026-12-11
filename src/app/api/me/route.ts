@@ -15,7 +15,7 @@ export async function GET(request: Request) {
     const now = new Date();
     const r = await userApi<Streaks>(
       s,
-      `/v1/streaks?from=${day(new Date(now.getTime() - 400 * 864e5))}&to=${day(new Date(now.getTime() + 864e5))}&type=QURAN&status=ACTIVE&first=1`,
+      `/v1/streaks?from=${day(new Date(now.getTime() - 400 * 864e5))}&to=${day(now)}&type=QURAN&status=ACTIVE`,
       { tz },
     );
     streak = r.data[0]?.days ?? 0;

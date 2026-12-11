@@ -160,14 +160,7 @@ button:not(:disabled) {
     inset 0 0 0 7px rgb(200 162 74 / 0.35);
 }
 
-/* Surah heading band and the round ayah-end marker, as in a printed mushaf */
-.surah-band {
-  background:
-    linear-gradient(var(--paper), var(--paper)) padding-box,
-    linear-gradient(90deg, transparent, var(--gold), transparent) border-box;
-  border: 2px solid transparent;
-  box-shadow: 0 0 0 6px var(--gold-soft);
-}
+/* The round ayah-end marker, as in a printed mushaf */
 .ayah-mark {
   display: inline-flex;
   align-items: center;

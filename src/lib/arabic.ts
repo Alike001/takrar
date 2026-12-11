@@ -65,7 +65,7 @@ export function sameWord(said: string, expected: string) {
   const strip = (s: string) => s.replace(/^[وف]/, "");
   const c = Math.min(cost(a, b), cost(strip(a), strip(b)));
   const len = Math.max(a.length, b.length);
-  const allowed = len <= 3 ? 0.4 : len <= 5 ? 0.8 : len <= 8 ? 1.2 : 1.8;
+  const allowed = len <= 3 ? 0.4 : len <= 4 ? 0.8 : len <= 8 ? 1.2 : 1.8;
   return c <= allowed;
 }
 
@@ -105,6 +105,7 @@ export function align(said: string[], expected: string[], opts: AlignOptions | b
   let skipped = 0;
   for (let n = 0; n < said.length; n++) {
     const w = said[n];
+    if (!normalize(w)) continue; // a pause mark or stray symbol
     const last = tentative && n === said.length - 1;
     if (i >= expected.length) break;
     if (sameWord(w, expected[i])) {

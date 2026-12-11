@@ -1,4 +1,4 @@
-import { Moon } from "lucide-react";
+import { ChevronRight, Moon, Target } from "lucide-react";
 import { hijri } from "@/lib/hijri";
 import { StarMark } from "./Logo";
 
@@ -8,7 +8,17 @@ const key = (d: Date) =>
 // Thirty nights as a row of stars, lit on nights you practised.
 // In Ramadan they are the nights of Ramadan, counted from the 1st; the rest
 // of the year they are the last 30 nights, with a countdown to Ramadan.
-export default function Nights({ days, stars }: { days: string[]; stars: number }) {
+export default function Nights({
+  days,
+  stars,
+  review = 0,
+  onReview,
+}: {
+  days: string[];
+  stars: number;
+  review?: number; // ayat with words slipped on while reciting
+  onReview?: () => void;
+}) {
   const set = new Set(days);
   const h = hijri();
   const ramadan = h?.month === 9;
@@ -58,6 +68,16 @@ export default function Nights({ days, stars }: { days: string[]; stars: number 
           {ramadan ? `Night ${h!.day}` : `${lit}/30 nights`}
         </span>
       </div>
+      {review > 0 && onReview && (
+        <button
+          onClick={onReview}
+          className="mt-2 flex min-h-9 w-full items-center gap-1.5 rounded-xl bg-wrong-soft/70 px-2.5 text-left text-xs font-semibold text-wrong"
+        >
+          <Target className="h-3.5 w-3.5 shrink-0" />
+          {review} {review === 1 ? "ayah" : "ayat"} to recite again: the words you slipped on are outlined
+          <ChevronRight className="ml-auto h-4 w-4 shrink-0" />
+        </button>
+      )}
       {(ramadan || untilRamadan) && (
         <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted">
           <Moon className="h-3.5 w-3.5 text-gold" />

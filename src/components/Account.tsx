@@ -70,7 +70,7 @@ export default function Account({ back }: { back: string }) {
       ) : (
         <a
           href={`/api/auth/login?back=${back}`}
-          className="flex h-10 items-center gap-1.5 rounded-full px-2.5 text-sm font-semibold text-green ring-1 ring-green/15 hover:ring-gold"
+          className="flex h-10 items-center gap-1.5 rounded-full bg-gold px-3 text-sm font-semibold text-night shadow-sm hover:bg-gold-soft"
           title="Sign in with Quran ID (optional)"
           aria-label="Sign in with Quran ID"
         >
