@@ -59,7 +59,8 @@ export function useRecitation(expected: string[], onFinish?: (status: WordStatus
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState<string[]>([]);
-  const finalWords = useRef<string[]>([]); // kept across browser restarts
+  const carried = useRef<string[]>([]); // words from earlier sessions (the browser restarts after silences)
+  const sessionFinals = useRef(new Map<number, string[]>()); // this session's finished phrases, by result index
   const rec = useRef<Recognition | null>(null);
   const wanted = useRef(false); // the reader wants us listening
   const expectedRef = useRef(expected);
@@ -90,7 +91,8 @@ export function useRecitation(expected: string[], onFinish?: (status: WordStatus
       return;
     }
     rec.current?.abort();
-    finalWords.current = [];
+    carried.current = [];
+    sessionFinals.current.clear();
     setSaid([]);
     setError(null);
     wanted.current = true;
@@ -99,14 +101,19 @@ export function useRecitation(expected: string[], onFinish?: (status: WordStatus
     r.interimResults = true;
     r.maxAlternatives = 5;
     r.onresult = (e) => {
+      // Rebuild the whole transcript from every result each time, so a
+      // phrase the browser sends again is never counted twice.
       const exp = expectedRef.current;
+      let finals = [...carried.current];
       let interim: string[] = [];
-      for (let k = e.resultIndex; k < e.results.length; k++) {
+      for (let k = 0; k < e.results.length; k++) {
         const res = e.results[k];
-        if (res.isFinal) finalWords.current.push(...bestGuess(res, finalWords.current, exp));
-        else interim = [...interim, ...bestGuess(res, [...finalWords.current, ...interim], exp)];
+        if (res.isFinal) {
+          if (!sessionFinals.current.has(k)) sessionFinals.current.set(k, bestGuess(res, finals, exp));
+          finals = [...finals, ...sessionFinals.current.get(k)!];
+        } else interim = [...interim, ...bestGuess(res, [...finals, ...interim], exp)];
       }
-      const now = [...finalWords.current, ...interim];
+      const now = [...finals, ...interim];
       setSaid(now);
       // The last word may still be mid-speech: judge it only after a pause.
       setSettled(interim.length === 0);
@@ -144,6 +151,8 @@ export function useRecitation(expected: string[], onFinish?: (status: WordStatus
     // Browsers end a session after a silence; carry on if the reader hasn't finished.
     r.onend = () => {
       if (wanted.current && rec.current === r) {
+        carried.current = [...carried.current, ...[...sessionFinals.current.entries()].sort((a, b) => a[0] - b[0]).flatMap(([, w]) => w)];
+        sessionFinals.current.clear();
         try {
           r.start();
         } catch {
@@ -170,7 +179,8 @@ export function useRecitation(expected: string[], onFinish?: (status: WordStatus
   );
 
   const reset = useCallback(() => {
-    finalWords.current = [];
+    carried.current = [];
+    sessionFinals.current.clear();
     setSaid([]);
   }, []);
 

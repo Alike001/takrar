@@ -37,6 +37,8 @@
   --green: #0f3d33;
   --green-soft: #dfe9e3;
   --gold-soft: #f3e6c2;
+  --wrong: #a3372a;
+  --wrong-soft: #f8e0d9;
   background-color: #04140f;
   box-shadow: 0 0 0 1px rgb(214 179 102 / 0.18);
 }

@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -214,6 +215,10 @@ export default function Home() {
             prompts, and gives a star for every ayah they finish. Parents can share a loop
             straight to a child&apos;s tablet.
           </p>
+          <div className="mt-8 flex items-end gap-3">
+            <Image src="/people/kids.webp" alt="A young child with a mushaf on a wooden stand" width={720} height={900} sizes="160px" className="aspect-[4/5] w-36 rounded-3xl object-cover shadow-lg ring-1 ring-gold/25" />
+            <Image src="/people/boy.webp" alt="A boy in a white thobe reading from a large mushaf" width={720} height={900} sizes="128px" className="aspect-[4/5] w-28 rounded-3xl object-cover shadow-lg ring-1 ring-gold/25" />
+          </div>
           <Link
             href="/loop?v=112:1&kids=1"
             className="mt-8 inline-flex min-h-12 items-center gap-2 rounded-full bg-green px-6 font-semibold text-paper hover:bg-green/90"
@@ -239,6 +244,36 @@ export default function Home() {
             </li>
           ))}
         </ol>
+      </section>
+
+      {/* For the whole ummah */}
+      <section className="mx-auto w-full max-w-6xl px-4 pb-20 sm:px-6">
+        <div className="pattern-night grid items-center gap-8 overflow-hidden rounded-[36px] p-6 text-paper sm:p-10 lg:grid-cols-[auto_1fr]">
+          <Image src="/people/elder.webp" alt="An elder reading the Quran on a stand in the masjid" width={720} height={900} sizes="(min-width: 1024px) 280px, 90vw" className="aspect-[4/5] w-full rounded-3xl object-cover lg:w-72" />
+          <div>
+            <p className="text-sm font-semibold uppercase tracking-wider text-gold">For the whole ummah</p>
+            <h2 className="mt-3 font-display text-4xl font-semibold tracking-tight">
+              From a child&apos;s first surah to a grandfather&apos;s revision.
+            </h2>
+            <ul className="mt-6 grid gap-3 text-paper/85 sm:grid-cols-2">
+              <li><strong className="text-gold">Can&apos;t read Arabic yet?</strong> Pronounce shows each word in English letters, and you learn by ear.</li>
+              <li><strong className="text-gold">14 languages.</strong> Meanings in Urdu, Hausa, Yoruba, Bahasa, Bengali, Turkish, French and more.</li>
+              <li><strong className="text-gold">No teacher nearby?</strong> Recite to Takrar. It hears your slips and helps you put them right.</li>
+              <li><strong className="text-gold">Free, no account, no install.</strong> Open the link on any phone and start.</li>
+            </ul>
+          </div>
+        </div>
+        <p className="mt-3 text-xs text-muted">
+          Photos:{" "}
+          {[
+            ["27671639", "1"], ["34137120", "2"], ["15006787", "3"], ["11842681", "4"], ["34481780", "5"], ["28452204", "6"], ["9127846", "7"],
+          ].map(([id, n], i) => (
+            <a key={id} href={`https://www.pexels.com/photo/${id}/`} className="underline decoration-dotted hover:text-green">
+              {n}{i < 6 ? ", " : ""}
+            </a>
+          ))}{" "}
+          from Pexels, free to use.
+        </p>
       </section>
 
       {/* Ramadan */}
