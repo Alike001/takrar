@@ -62,7 +62,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
     return { ...saved, key: start.key, reciter: start.reciter, kids: start.kids || saved.kids };
   });
   const [progress, setProgress] = useState<Progress>(loadProgress);
-  const { key: verseKey, reciter, repeats, gapMs, rate, showMeaning, kids, lang } = prefs;
+  const { key: verseKey, reciter, repeats, gapMs, rate, showMeaning, kids, lang, sound } = prefs;
   const language = langOf(lang);
   const set = useCallback(<K extends keyof Prefs>(k: K, v: Prefs[K]) => setPrefs((p) => ({ ...p, [k]: v })), []);
 
@@ -451,7 +451,17 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
               kids ? "bg-gold text-night ring-gold" : "text-green ring-green/15 hover:ring-gold"
             }`}
           >
-            <Baby className="h-4 w-4" /> Kids mode{kids ? " on" : ""}
+            <Baby className="h-4 w-4" /> Kids{kids ? " on" : ""}
+          </button>
+          <button
+            onClick={() => set("sound", !sound)}
+            aria-pressed={sound}
+            title="Show how each word sounds, in Latin letters"
+            className={`flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold ring-1 transition-colors ${
+              sound ? "bg-gold text-night ring-gold" : "text-green ring-green/15 hover:ring-gold"
+            }`}
+          >
+            <span aria-hidden="true" className="font-sans">Aa</span> Read along
           </button>
           <button
             onClick={() => setShowSettings((s) => !s)}
@@ -540,6 +550,11 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
                           ].join(" ")}
                         >
                           <span className={`block leading-[2.1] ${arabicSize} ${hidden ? "word-hidden" : ""}`}>{w.text}</span>
+                          {sound && !hidden && w.sound && (
+                            <span dir="ltr" className={`pb-0.5 font-sans text-[13px] italic leading-tight ${live ? "text-paper" : "text-green"}`}>
+                              {w.sound}
+                            </span>
+                          )}
                           {showMeaning && !kids && !hidden && !reciting && (
                             <span
                               dir={language.words && language.rtl ? "rtl" : "ltr"}

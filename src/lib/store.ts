@@ -14,6 +14,7 @@ export type Prefs = {
   showMeaning: boolean;
   kids: boolean;
   lang: string;
+  sound: boolean; // show transliteration under each word
 };
 
 export type Progress = {
@@ -35,6 +36,7 @@ export const defaultPrefs: Prefs = {
   showMeaning: true,
   kids: false,
   lang: "en",
+  sound: false,
 };
 
 function read<T>(name: string, fallback: T): T {

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BookOpen, GraduationCap } from "lucide-react";
 import Logo from "./Logo";
+import ThemeToggle from "./ThemeToggle";
 
 const TABS = [
   { id: "loop", href: "/loop", label: "Memorise", icon: GraduationCap },
@@ -18,10 +19,12 @@ export default function SiteNav({ dark = false, active }: { dark?: boolean; acti
       </a>
       <nav className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-3 py-3 sm:px-6 sm:py-4">
         <Link href="/" aria-label="Takrar home" className="shrink-0 rounded-lg">
-          <Logo light={dark} />
+          <Logo light={dark} compact={!!active} />
         </Link>
         {active ? (
           // Inside the app: two tabs, always in the same place.
+          <div className="flex items-center gap-2">
+          <ThemeToggle />
           <div className="flex rounded-full bg-green-soft p-1" role="list">
             {TABS.map((t) => (
               <Link
@@ -36,6 +39,7 @@ export default function SiteNav({ dark = false, active }: { dark?: boolean; acti
                 <t.icon className="h-4 w-4" /> {t.label}
               </Link>
             ))}
+          </div>
           </div>
         ) : (
           <div className="flex items-center gap-1 sm:gap-2">

@@ -7,6 +7,7 @@ type QfWord = {
   char_type_name: string;
   text_uthmani: string;
   translation?: { text: string };
+  transliteration?: { text: string | null };
 };
 
 type QfVerse = {
@@ -79,6 +80,7 @@ export async function GET(request: Request) {
           position: w.position,
           text: w.text_uthmani,
           meaning: w.translation?.text ?? "",
+          sound: w.transliteration?.text ?? "",
         })),
       // Drop footnote markers, then any other tags.
       translation: (verse.translations?.[0]?.text ?? "")

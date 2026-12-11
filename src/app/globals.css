@@ -14,6 +14,37 @@
   --wrong-soft: #f8e0d9;
 }
 
+/* Ramadan night: deep green-black, candle gold, ink turned to cream */
+[data-theme="night"] {
+  --night: #03100d;
+  --parchment: #071a16;
+  --paper: #0e2924;
+  --ink: #f1e8d4;
+  --muted: #a9b5ae;
+  --green: #e9d9ad;
+  --green-soft: #1a3a33;
+  --gold: #d6b366;
+  --gold-soft: #3a3120;
+  --wrong: #f29a88;
+  --wrong-soft: #3e1d17;
+  color-scheme: dark;
+}
+/* Panels that are dark already keep their day colours inside night mode */
+[data-theme="night"] .pattern-night {
+  --paper: #fffaf0;
+  --ink: #1d2a26;
+  --muted: #5d6762;
+  --green: #0f3d33;
+  --green-soft: #dfe9e3;
+  --gold-soft: #f3e6c2;
+  background-color: #04140f;
+  box-shadow: 0 0 0 1px rgb(214 179 102 / 0.18);
+}
+[data-theme="night"] .theme-day-only,
+:root:not([data-theme="night"]) .theme-night-only {
+  display: none;
+}
+
 @theme inline {
   --color-night: var(--night);
   --color-parchment: var(--parchment);

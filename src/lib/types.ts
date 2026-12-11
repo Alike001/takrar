@@ -1,7 +1,8 @@
 export type Word = {
   position: number; // 1-based, matches the audio segment word index
   text: string; // Uthmani script
-  meaning: string; // word-by-word English
+  meaning: string; // word-by-word meaning
+  sound: string; // transliteration, for readers still learning the letters
 };
 
 export type VersePayload = {

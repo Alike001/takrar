@@ -20,12 +20,20 @@ export const viewport: Viewport = {
   themeColor: "#0f3d33",
 };
 
+// Inside the app, night colours come on after sunset hours (taraweeh, suhoor)
+// unless the reader picked day or night. Runs before paint so nothing flashes.
+const THEME_SCRIPT = `(function(){try{if(!/^\\/(loop|mushaf)/.test(location.pathname))return;var t=localStorage.getItem("takrar:theme")||"auto",h=new Date().getHours();if(t==="night"||(t==="auto"&&(h>=18||h<6)))document.documentElement.dataset.theme="night"}catch(e){}})()`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${sans.variable} ${display.variable} ${quran.variable} h-full antialiased`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

@@ -17,12 +17,12 @@ export function StarMark({ className = "", style }: { className?: string; style?
   );
 }
 
-export default function Logo({ light = false }: { light?: boolean }) {
+export default function Logo({ light = false, compact = false }: { light?: boolean; compact?: boolean }) {
   return (
     <span className="flex items-center gap-2">
       <StarMark className={`h-8 w-8 ${light ? "text-gold" : "text-green"}`} />
       <span
-        className={`font-display text-2xl font-semibold tracking-tight ${light ? "text-paper" : "text-green"}`}
+        className={`font-display text-2xl font-semibold tracking-tight ${light ? "text-paper" : "text-green"} ${compact ? "hidden sm:inline" : ""}`}
       >
         Takrar
       </span>
