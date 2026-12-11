@@ -5,10 +5,10 @@ import {
   Bookmark,
   BookOpen,
   CalendarHeart,
-  EyeOff,
   GraduationCap,
   Headphones,
   Languages,
+  Mic,
   Link2,
   MousePointerClick,
   Search,
@@ -18,6 +18,7 @@ import {
   UserRoundCheck,
 } from "lucide-react";
 import HeroDemo from "@/components/HeroDemo";
+import DemoReel from "@/components/DemoReel";
 import SiteNav from "@/components/SiteNav";
 import { StarMark } from "@/components/Logo";
 
@@ -33,13 +34,14 @@ const steps = [
     body: "Your reciter repeats only that phrase, then leaves you a quiet gap just long enough to say it yourself.",
   },
   {
-    icon: EyeOff,
-    title: "Recite it from memory",
-    body: "Press Memorise and Takrar teaches like a hifz teacher: each phrase, then words covered, then joined, then the whole ayah.",
+    icon: Mic,
+    title: "Recite it back to Takrar",
+    body: "The words hide. Recite from memory and each word appears as you say it. Slip, and Takrar shows the right word so you can fix it and carry on.",
   },
 ];
 
 const live = [
+  { icon: Mic, title: "Recite and get corrected", body: "Recite from memory; words appear as you say them, mistakes are marked, and a clean ayah flows into the next." },
   { icon: GraduationCap, title: "Memorise mode", body: "A guided lesson for any ayah: listen, say it back, recite with the words covered, join the phrases." },
   { icon: MousePointerClick, title: "One-tap phrases", body: "Phrases follow the mushaf's own pause marks. Want something finer? Pick exact words." },
   { icon: Search, title: "Find any ayah fast", body: "Type “Yasin”, “kursi”, “67” or “2:255”. Ramadan favourites are one tap away." },
@@ -140,6 +142,15 @@ export default function Home() {
         </div>
       </section>
 
+      {/* Real recordings of each feature */}
+      <section id="demo" className="mx-auto w-full max-w-6xl scroll-mt-8 px-4 pt-20 sm:px-6">
+        <p className="text-sm font-semibold uppercase tracking-wider text-gold">See it in action</p>
+        <h2 className="mt-3 mb-10 max-w-2xl font-display text-4xl font-semibold tracking-tight text-green">
+          Five ways Takrar helps the Quran stay with you.
+        </h2>
+        <DemoReel />
+      </section>
+
       {/* How it works */}
       <section id="how" className="mx-auto w-full max-w-6xl scroll-mt-8 px-4 py-20 sm:px-6">
         <p className="text-sm font-semibold uppercase tracking-wider text-gold">How it works</p>
@@ -165,7 +176,7 @@ export default function Home() {
           <h2 className="mt-3 max-w-2xl font-display text-4xl font-semibold tracking-tight">
             Built for the way people really memorise.
           </h2>
-          <ul className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
+          <ul className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {live.map((f) => (
               <li key={f.title} className="rounded-3xl bg-paper/5 p-6 ring-1 ring-paper/10">
                 <f.icon className="h-6 w-6 text-gold" />
