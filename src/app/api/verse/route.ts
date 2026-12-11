@@ -1,6 +1,7 @@
 import { qf } from "@/lib/qf";
 import type { VersePayload } from "@/lib/types";
 import { langOf } from "@/lib/languages";
+import { DEFAULT_RECITER, UNRELIABLE_RECITERS } from "@/lib/reciters";
 
 type QfWord = {
   position: number;
@@ -33,12 +34,13 @@ type QfChapterAudio = {
   };
 };
 
-const DEFAULT_RECITER = 7; // Mishari al-Afasy: full coverage with word timings
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const key = url.searchParams.get("key") ?? "";
-  const reciter = Number(url.searchParams.get("reciter") ?? 7);
+  const asked = Number(url.searchParams.get("reciter") ?? DEFAULT_RECITER);
+  // A reciter saved before we found their timings were off plays as Mishary.
+  const reciter = UNRELIABLE_RECITERS.has(asked) ? DEFAULT_RECITER : asked;
   const lang = langOf(url.searchParams.get("lang") ?? "en");
   const wordLang = lang.words ? lang.code : "en";
 
