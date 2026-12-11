@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronLeft, ChevronRight, GraduationCap, Languages, LocateFixed, Pause, Play, X } from "lucide-react";
-import type { Chapter, SurahPayload } from "@/lib/types";
+import { ChevronDown, ChevronLeft, ChevronRight, GraduationCap, Languages, LocateFixed, Mic2, Pause, Play, X } from "lucide-react";
+import type { Chapter, Reciter, SurahPayload } from "@/lib/types";
 import { useLoopPlayer } from "@/lib/useLoopPlayer";
 import { langOf } from "@/lib/languages";
 import { loadPrefs, loadProgress, savePrefs, saveProgress, today } from "@/lib/store";
@@ -56,11 +56,25 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
   const [follow, setFollow] = useState(true);
   const [current, setCurrent] = useState<string | null>(null); // ayah to play from
   const [attempt, setAttempt] = useState(0);
+  const [reciters, setReciters] = useState<Reciter[]>([]);
   const player = useLoopPlayer(surah?.audioUrl ?? null);
+  // The surah files start at ayah 1, so the bismillah is played first from
+  // the same reciter's Al-Fatihah, as a reciter starts a surah.
+  const basmalaAudio = useRef<HTMLAudioElement | null>(null);
+  const [basmala, setBasmala] = useState(false);
+  const showBasmala = chapterNo !== 1 && chapterNo !== 9;
 
   useEffect(() => savePrefs(prefs), [prefs]);
   useEffect(() => {
     fetch("/api/chapters").then((r) => r.json()).then((d) => Array.isArray(d) && setChapters(d));
+    fetch("/api/reciters")
+      .then((r) => r.json())
+      .then((d: Reciter[]) => {
+        if (!Array.isArray(d)) return;
+        setReciters(d);
+        setPrefs((p) => (d.some((r) => r.id === p.reciter) ? p : { ...p, reciter: 7 }));
+      });
+    return () => basmalaAudio.current?.pause();
   }, []);
 
   useEffect(() => {
@@ -71,6 +85,7 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
         setError(null);
         setSurah(d);
         if (chapterNo < 114) loadSurah(chapterNo + 1, reciter, lang).catch(() => {});
+        if (chapterNo !== 1) loadSurah(1, d.reciterUsed, lang).catch(() => {});
       })
       .catch((e: Error) => !cancelled && setError(e.message));
     return () => {
@@ -146,31 +161,61 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
   }, [player.playing]);
 
   const nextChapter = chapters.find((c) => c.id === chapterNo + 1);
-  const playFrom = useCallback(
-    (key: string) => {
-      const i = verses.findIndex((v) => v.key === key);
-      if (i < 0) return;
-      const last = verses[verses.length - 1];
-      setMenu(null);
-      setFollow(true);
-      setCurrent(key);
-      // From the first ayah, start at 0 so the basmala is heard too.
-      player.play({ startMs: i === 0 ? 0 : verses[i].from, endMs: last.to, repeats: 1, gapMs: 0, rate: 1 });
-      // Reading counts as a day with the Quran in the 30 nights.
-      const p = loadProgress();
-      if (!p.days.includes(today())) saveProgress({ ...p, days: [...p.days, today()].slice(-400) });
-    },
-    [verses, player],
-  );
+  const stopBasmala = () => {
+    const a = basmalaAudio.current;
+    basmalaAudio.current = null;
+    if (a) {
+      a.onended = a.ontimeupdate = null;
+      a.pause();
+    }
+    setBasmala(false);
+  };
+
+  const playFrom = (key: string) => {
+    const i = verses.findIndex((v) => v.key === key);
+    if (i < 0) return;
+    const last = verses[verses.length - 1];
+    setMenu(null);
+    setFollow(true);
+    setCurrent(key);
+    stopBasmala();
+    const surahAudio = () => player.play({ startMs: verses[i].from, endMs: last.to, repeats: 1, gapMs: 0, rate: 1 });
+    if (i === 0 && showBasmala && surah) {
+      setBasmala(true);
+      loadSurah(1, surah.reciterUsed, lang)
+        .then((f) => {
+          const b = f.verses[0];
+          const a = new Audio(`${f.audioUrl}#t=${b.from / 1000}`);
+          basmalaAudio.current = a;
+          const done = () => {
+            if (basmalaAudio.current !== a) return;
+            stopBasmala();
+            surahAudio();
+          };
+          a.ontimeupdate = () => a.currentTime * 1000 >= b.to - 80 && done();
+          a.onended = done;
+          return a.play();
+        })
+        .catch(() => {
+          setBasmala(false);
+          surahAudio();
+        });
+    } else surahAudio();
+    // Reading counts as a day with the Quran in the 30 nights.
+    const p = loadProgress();
+    if (!p.days.includes(today())) saveProgress({ ...p, days: [...p.days, today()].slice(-400) });
+  };
 
   const goToSurah = (ch: number, key?: string) => {
     player.stop();
+    stopBasmala();
     setMenu(null);
     setCurrent(null);
     setTarget(key ?? `${ch}:1`);
   };
 
   const toggle = () => {
+    if (basmala) return stopBasmala();
     if (player.playing) {
       if (live) setCurrent(live.key);
       return player.stop();
@@ -178,7 +223,7 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
     playFrom(current ?? verses[0]?.key ?? `${chapterNo}:1`);
   };
 
-  const showBasmala = chapterNo !== 1 && chapterNo !== 9;
+  const playing = player.playing || basmala;
 
   return (
     <div className="pb-40 sm:pb-32">
@@ -234,6 +279,28 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
         <Toggle on={sound} onClick={() => setPrefs((p) => ({ ...p, sound: !p.sound }))}>
           <span aria-hidden="true" className="text-xs">abc</span> Pronounce
         </Toggle>
+        <label className="flex min-h-11 max-w-full items-center gap-1.5 rounded-full pl-4 pr-2 text-sm font-semibold text-green ring-1 ring-green/15 focus-within:ring-gold hover:ring-gold">
+          <Mic2 className="h-4 w-4 shrink-0" />
+          <span className="sr-only">Reciter</span>
+          <select
+            value={reciter}
+            onChange={(e) => {
+              player.stop();
+              stopBasmala();
+              if (live) setCurrent(live.key);
+              setPrefs((p) => ({ ...p, reciter: Number(e.target.value) }));
+            }}
+            className="min-h-10 max-w-52 truncate bg-transparent pr-1 focus:outline-none"
+          >
+            {reciters.length === 0 && <option value={reciter}>Mishari Rashid al-Afasy</option>}
+            {reciters.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+                {r.style && r.style !== "Murattal" ? ` (${r.style})` : ""}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
 
       {/* The page: an illuminated surah heading, then the ayat */}
@@ -255,7 +322,13 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
             {chapter ? `${chapter.name} · ${chapter.meaning}` : ""}
           </p>
           {showBasmala && (
-            <p className="quran mt-4 text-3xl leading-loose text-green sm:text-4xl">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</p>
+            <p
+              className={`quran mt-4 rounded-2xl text-3xl leading-loose transition-colors sm:text-4xl ${
+                basmala ? "bg-gold-soft/60 text-green" : "text-green"
+              }`}
+            >
+              بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
+            </p>
           )}
         </header>
 
@@ -400,9 +473,9 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
             disabled={!verses.length}
             className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-gold px-4 font-semibold text-night disabled:opacity-40"
           >
-            {player.playing ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
-            {player.playing
-              ? player.loading
+            {playing ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
+            {playing
+              ? player.loading && !basmala
                 ? "Loading…"
                 : "Pause"
               : current && current !== verses[0]?.key

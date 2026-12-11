@@ -31,6 +31,7 @@ export function db() {
       kind text not null,
       primary key (member_id, day, ayah, kind)
     )`,
+    sql`alter table circle_logs add column if not exists at timestamptz not null default now()`,
   ]).catch((e) => {
     ready = null;
     throw e;

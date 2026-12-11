@@ -1,20 +1,143 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Plus, Users } from "lucide-react";
-import { myCircles, saveCircle } from "@/lib/myCircles";
+import { ArrowRight, Headphones, GraduationCap, Mic, Plus, Users } from "lucide-react";
+import { saveCircle, useMyCircles, type MyCircle } from "@/lib/myCircles";
 import { loadPrefs } from "@/lib/store";
+import { StarMark } from "./Logo";
 
 const KINDS = ["Family", "Halaqah", "Class", "Friends"];
+type Summary = { ayah: string; members: { name: string; recited: boolean }[] };
 
-// Start a circle, join one with a code, or open one you're in.
+// Your circles first; starting or joining another underneath.
 export default function CirclesHome() {
+  const mine = useMyCircles();
+  const [open, setOpen] = useState<"start" | "join" | null>(null);
+  const has = mine.length > 0;
+
+  return (
+    <div className="space-y-5">
+      <header className="pattern-night overflow-hidden rounded-[28px] p-6 text-paper sm:p-8">
+        <Users className="h-8 w-8 text-gold" />
+        <h1 className="mt-3 font-display text-3xl font-semibold sm:text-4xl">Circles</h1>
+        <p className="mt-2 max-w-lg text-paper/80">
+          Learn the Quran together. A family, halaqah or class takes one ayah a week, and everyone sees who has listened,
+          memorised and recited it.
+        </p>
+        {!has && (
+          <ol className="mt-5 grid max-w-lg grid-cols-3 gap-2 text-center text-xs text-paper/80">
+            {[
+              { icon: Plus, t: "Start a circle" },
+              { icon: Users, t: "Send the link" },
+              { icon: Mic, t: "Practise together" },
+            ].map((s, i) => (
+              <li key={i} className="rounded-2xl bg-paper/10 px-2 py-3">
+                <s.icon className="mx-auto mb-1 h-5 w-5 text-gold" />
+                {s.t}
+              </li>
+            ))}
+          </ol>
+        )}
+      </header>
+
+      {has && (
+        <section>
+          <h2 className="mb-2 px-1 font-display text-lg font-semibold text-green">Your circles</h2>
+          <ul className="space-y-3">
+            {mine.map((c) => (
+              <CircleCard key={c.code} circle={c} />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {has ? (
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            onClick={() => setOpen(open === "start" ? null : "start")}
+            aria-expanded={open === "start"}
+            className={`flex min-h-12 items-center justify-center gap-2 rounded-full font-semibold ring-1 ${
+              open === "start" ? "bg-green text-paper ring-green" : "text-green ring-green/15 hover:ring-gold"
+            }`}
+          >
+            <Plus className="h-4 w-4" /> Start another
+          </button>
+          <button
+            onClick={() => setOpen(open === "join" ? null : "join")}
+            aria-expanded={open === "join"}
+            className={`flex min-h-12 items-center justify-center gap-2 rounded-full font-semibold ring-1 ${
+              open === "join" ? "bg-green text-paper ring-green" : "text-green ring-green/15 hover:ring-gold"
+            }`}
+          >
+            Join with a code
+          </button>
+        </div>
+      ) : null}
+
+      {(!has || open) && (
+        <div className={has ? "" : "grid gap-4 sm:grid-cols-2"}>
+          {(!has || open === "start") && <StartForm defaultYou={mine[0]?.you ?? ""} />}
+          {(!has || open === "join") && <JoinForm />}
+        </div>
+      )}
+
+      <p className="px-1 text-xs text-muted">
+        Circles keep only the names people choose and which days they practised. No emails, no accounts.
+      </p>
+    </div>
+  );
+}
+
+function CircleCard({ circle }: { circle: MyCircle }) {
+  const [s, setS] = useState<Summary | null>(null);
+  useEffect(() => {
+    fetch(`/api/circles/${circle.code}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setS(d))
+      .catch(() => {});
+  }, [circle.code]);
+  const done = s?.members.filter((m) => m.recited).length ?? 0;
+  return (
+    <li>
+      <a href={`/c/${circle.code}`} className="block rounded-3xl bg-paper p-4 ring-1 ring-green/10 transition hover:ring-gold">
+        <div className="flex items-center gap-3">
+          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-green font-display text-lg font-semibold text-paper">
+            {circle.name[0]?.toUpperCase()}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-display text-lg font-semibold text-green">{circle.name}</p>
+            <p className="text-xs text-muted">
+              {s ? `Ayah of the week ${s.ayah} · ${done} of ${s.members.length} can recite it` : "Loading…"}
+            </p>
+          </div>
+          <ArrowRight className="h-5 w-5 text-muted" />
+        </div>
+        {s && (
+          <div className="mt-3 flex items-center gap-1.5 pl-14">
+            {s.members.slice(0, 8).map((m, i) => (
+              <span
+                key={i}
+                title={m.name}
+                className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold ${
+                  m.recited ? "bg-gold text-night" : "bg-green-soft text-green"
+                }`}
+              >
+                {m.recited ? <StarMark className="h-3.5 w-3.5" /> : m.name[0]?.toUpperCase()}
+              </span>
+            ))}
+            {s.members.length > 8 && <span className="text-xs text-muted">+{s.members.length - 8}</span>}
+          </div>
+        )}
+      </a>
+    </li>
+  );
+}
+
+function StartForm({ defaultYou }: { defaultYou: string }) {
   const router = useRouter();
-  const [mine] = useState(myCircles);
   const [name, setName] = useState("");
-  const [you, setYou] = useState(() => mine[0]?.you ?? "");
-  const [code, setCode] = useState("");
+  const [you, setYou] = useState(defaultYou);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -22,106 +145,105 @@ export default function CirclesHome() {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const ayah = loadPrefs().key;
     const r = await fetch("/api/circles", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, you, ayah }),
+      body: JSON.stringify({ name, you, ayah: loadPrefs().key }),
     }).catch(() => null);
-    const d = r && (await r.json());
+    const d = r && (await r.json().catch(() => null));
     setBusy(false);
-    if (!r?.ok) return setError(d?.error ?? "Could not start the circle. Try again.");
+    if (!r?.ok || !d) return setError(d?.error ?? "Could not start the circle. Try again.");
     saveCircle({ code: d.code, name, member: d.member, you, token: d.token });
     router.push(`/c/${d.code}?new=1`);
   };
 
   return (
-    <div className="space-y-6">
-      <header className="pattern-night overflow-hidden rounded-[28px] p-6 text-paper sm:p-8">
-        <Users className="h-8 w-8 text-gold" />
-        <h1 className="mt-3 font-display text-3xl font-semibold sm:text-4xl">Circles</h1>
-        <p className="mt-2 max-w-lg text-paper/80">
-          Memorise together. A family, halaqah or class shares one ayah of the week, and everyone sees who has
-          practised it and who can recite it.
-        </p>
-      </header>
-
-      {mine.length > 0 && (
-        <section>
-          <h2 className="mb-2 px-1 font-display text-lg font-semibold text-green">Your circles</h2>
-          <ul className="space-y-2">
-            {mine.map((c) => (
-              <li key={c.code}>
-                <a href={`/c/${c.code}`} className="flex min-h-14 items-center gap-3 rounded-2xl bg-paper px-4 ring-1 ring-green/10 hover:ring-gold">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-green-soft font-semibold text-green">
-                    {c.name[0]?.toUpperCase()}
-                  </span>
-                  <span className="flex-1 font-semibold text-green">{c.name}</span>
-                  <span className="font-mono text-xs text-muted">{c.code}</span>
-                  <ArrowRight className="h-4 w-4 text-muted" />
-                </a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <form onSubmit={create} className="rounded-3xl bg-paper p-5 ring-1 ring-green/10">
-          <h2 className="font-display text-xl font-semibold text-green">Start a circle</h2>
-          <p className="mt-1 text-sm text-muted">The ayah you are on now becomes the ayah of the week. You can change it.</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {KINDS.map((k) => (
-              <button
-                type="button"
-                key={k}
-                onClick={() => setName(k === "Family" ? `${you ? you + "'s" : "Our"} family` : k === "Halaqah" ? "Our halaqah" : k === "Class" ? "Our class" : "Friends")}
-                className="min-h-9 rounded-full px-3 text-sm text-green ring-1 ring-green/15 hover:ring-gold"
-              >
-                {k}
-              </button>
-            ))}
-          </div>
-          <label className="mt-3 block text-sm font-medium text-green">
-            Circle name
-            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required placeholder="Our family" className="mt-1 block min-h-11 w-full rounded-xl bg-parchment px-3 text-ink ring-1 ring-green/15 focus:outline-none focus:ring-gold" />
-          </label>
-          <label className="mt-3 block text-sm font-medium text-green">
-            Your name
-            <input value={you} onChange={(e) => setYou(e.target.value)} maxLength={40} required placeholder="Ali" className="mt-1 block min-h-11 w-full rounded-xl bg-parchment px-3 text-ink ring-1 ring-green/15 focus:outline-none focus:ring-gold" />
-          </label>
-          {error && <p className="mt-2 text-sm text-wrong">{error}</p>}
-          <button disabled={busy} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-green font-semibold text-paper disabled:opacity-50">
-            <Plus className="h-4 w-4" /> {busy ? "Starting…" : "Start the circle"}
+    <form onSubmit={create} className="rounded-3xl bg-paper p-5 ring-1 ring-green/10">
+      <h2 className="font-display text-xl font-semibold text-green">Start a circle</h2>
+      <p className="mt-1 text-sm text-muted">The ayah you are on now becomes the ayah of the week. You can change it.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {KINDS.map((k) => (
+          <button
+            type="button"
+            key={k}
+            onClick={() =>
+              setName(k === "Family" ? (you ? `${you}'s family` : "Our family") : k === "Friends" ? "Friends" : `Our ${k.toLowerCase()}`)
+            }
+            className="min-h-9 rounded-full px-3 text-sm text-green ring-1 ring-green/15 hover:ring-gold"
+          >
+            {k}
           </button>
-        </form>
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const c = code.trim().toUpperCase();
-            if (c) router.push(`/c/${c}`);
-          }}
-          className="rounded-3xl bg-paper p-5 ring-1 ring-green/10"
-        >
-          <h2 className="font-display text-xl font-semibold text-green">Join with a code</h2>
-          <p className="mt-1 text-sm text-muted">Got a link? Just open it. Or type the 6-letter code you were given.</p>
-          <input
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-            maxLength={6}
-            placeholder="ABC123"
-            className="mt-3 block min-h-12 w-full rounded-xl bg-parchment px-3 text-center font-mono text-2xl tracking-[0.3em] text-ink ring-1 ring-green/15 focus:outline-none focus:ring-gold"
-          />
-          <button className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-gold font-semibold text-night">
-            Join <ArrowRight className="h-4 w-4" />
-          </button>
-        </form>
+        ))}
       </div>
+      <label className="mt-3 block text-sm font-medium text-green">
+        Circle name
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={60}
+          required
+          placeholder="Our family"
+          className="mt-1 block min-h-11 w-full rounded-xl bg-parchment px-3 text-ink ring-1 ring-green/15 focus:outline-none focus:ring-gold"
+        />
+      </label>
+      <label className="mt-3 block text-sm font-medium text-green">
+        Your name
+        <input
+          value={you}
+          onChange={(e) => setYou(e.target.value)}
+          maxLength={40}
+          required
+          placeholder="Your name"
+          className="mt-1 block min-h-11 w-full rounded-xl bg-parchment px-3 text-ink ring-1 ring-green/15 focus:outline-none focus:ring-gold"
+        />
+      </label>
+      {error && <p className="mt-2 text-sm text-wrong">{error}</p>}
+      <button
+        disabled={busy}
+        className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-green font-semibold text-paper disabled:opacity-50"
+      >
+        <Plus className="h-4 w-4" /> {busy ? "Starting…" : "Start the circle"}
+      </button>
+    </form>
+  );
+}
 
-      <p className="px-1 text-xs text-muted">
-        Circles only keep the names you choose and which days each person practised. No emails, no accounts.
-      </p>
-    </div>
+function JoinForm() {
+  const router = useRouter();
+  const [code, setCode] = useState("");
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const c = code.trim().toUpperCase();
+        if (c) router.push(`/c/${c}`);
+      }}
+      className="rounded-3xl bg-paper p-5 ring-1 ring-green/10"
+    >
+      <h2 className="font-display text-xl font-semibold text-green">Join with a code</h2>
+      <p className="mt-1 text-sm text-muted">Got a link? Just open it. Or type the 6-letter code you were given.</p>
+      <input
+        value={code}
+        onChange={(e) => setCode(e.target.value.toUpperCase())}
+        maxLength={6}
+        placeholder="ABC123"
+        aria-label="Circle code"
+        className="mt-3 block min-h-12 w-full rounded-xl bg-parchment px-3 text-center font-mono text-2xl tracking-[0.3em] text-ink ring-1 ring-green/15 focus:outline-none focus:ring-gold"
+      />
+      <button className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-gold font-semibold text-night">
+        Join <ArrowRight className="h-4 w-4" />
+      </button>
+      <div className="mt-4 flex justify-center gap-4 text-xs text-muted" aria-hidden="true">
+        <span className="flex items-center gap-1">
+          <Headphones className="h-3.5 w-3.5 text-gold" /> Listen
+        </span>
+        <span className="flex items-center gap-1">
+          <GraduationCap className="h-3.5 w-3.5 text-gold" /> Memorise
+        </span>
+        <span className="flex items-center gap-1">
+          <Mic className="h-3.5 w-3.5 text-gold" /> Recite
+        </span>
+      </div>
+    </form>
   );
 }

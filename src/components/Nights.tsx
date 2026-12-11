@@ -71,11 +71,14 @@ export default function Nights({
       {review > 0 && onReview && (
         <button
           onClick={onReview}
-          className="mt-2 flex min-h-9 w-full items-center gap-1.5 rounded-xl bg-wrong-soft/70 px-2.5 text-left text-xs font-semibold text-wrong"
+          className="mt-1.5 flex min-h-8 w-full items-center gap-1.5 text-left text-xs text-muted hover:text-green"
         >
-          <Target className="h-3.5 w-3.5 shrink-0" />
-          {review} {review === 1 ? "ayah" : "ayat"} to recite again: the words you slipped on are outlined
-          <ChevronRight className="ml-auto h-4 w-4 shrink-0" />
+          <Target className="h-3.5 w-3.5 shrink-0 text-gold" />
+          <span>
+            <b className="font-semibold text-green">Practise again:</b> {review} {review === 1 ? "ayah" : "ayat"} with a word to
+            polish
+          </span>
+          <ChevronRight className="h-3.5 w-3.5 shrink-0" />
         </button>
       )}
       {(ramadan || untilRamadan) && (

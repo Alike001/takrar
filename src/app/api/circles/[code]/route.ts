@@ -13,31 +13,46 @@ export async function GET(_: Request, { params }: Ctx) {
   await ready;
   const [circle] = await sql`select code, name, ayah, note, created_at from circles where code = ${code}`;
   if (!circle) return Response.json({ error: "No circle with that code." }, { status: 404 });
-  const members = await sql`
-    select m.id, m.name,
-      count(distinct l.day) filter (where l.day > current_date - 7) as days,
-      bool_or(l.ayah = ${circle.ayah}) as on_ayah,
-      bool_or(l.ayah = ${circle.ayah} and l.kind = 'clean') as recited,
-      max(l.day) as last_day
-    from circle_members m
-    left join circle_logs l on l.member_id = m.id
-    where m.code = ${code}
-    group by m.id, m.name, m.created_at
-    order by bool_or(l.ayah = ${circle.ayah} and l.kind = 'clean') desc nulls last,
-      count(distinct l.day) filter (where l.day > current_date - 7) desc, m.created_at`;
+  const ayah = circle.ayah as string;
+  const [members, feed] = await Promise.all([
+    sql`
+      select m.id, m.name,
+        count(distinct l.day) filter (where l.day > current_date - 7) as days,
+        coalesce(bool_or(l.ayah = ${ayah} and l.kind = 'listen'), false) as listened,
+        coalesce(bool_or(l.ayah = ${ayah} and l.kind = 'memorise'), false) as memorised,
+        coalesce(bool_or(l.ayah = ${ayah} and l.kind = 'recite'), false) as tried,
+        coalesce(bool_or(l.ayah = ${ayah} and l.kind = 'clean'), false) as recited,
+        max(l.at) as last_at
+      from circle_members m
+      left join circle_logs l on l.member_id = m.id
+      where m.code = ${code}
+      group by m.id, m.name, m.created_at
+      order by recited desc, memorised desc, days desc, m.created_at`,
+    // Recent practice, newest first. Reading is grouped per person per day.
+    sql`
+      select m.name, l.kind, min(l.ayah) as ayah, count(*)::int as n, max(l.at) as at
+      from circle_logs l join circle_members m on m.id = l.member_id
+      where m.code = ${code} and l.day > current_date - 7
+      group by m.id, m.name, l.day, l.kind, case when l.kind = 'read' then '' else l.ayah end
+      order by max(l.at) desc
+      limit 12`,
+  ]);
   return Response.json({
     code: circle.code,
     name: circle.name,
-    ayah: circle.ayah,
+    ayah,
     note: circle.note,
     members: members.map((m) => ({
       id: m.id,
       name: m.name,
       days: Number(m.days),
-      onAyah: !!m.on_ayah,
-      recited: !!m.recited,
-      lastDay: m.last_day,
+      listened: m.listened,
+      memorised: m.memorised,
+      tried: m.tried,
+      recited: m.recited,
+      lastAt: m.last_at,
     })),
+    feed: feed.map((f) => ({ name: f.name, kind: f.kind, ayah: f.ayah, n: f.n, at: f.at })),
   });
 }
 
@@ -50,6 +65,11 @@ export async function POST(request: Request, { params }: Ctx) {
   await ready;
   const [circle] = await sql`select admin_hash from circles where code = ${code}`;
   if (!circle) return Response.json({ error: "No circle with that code." }, { status: 404 });
+
+  if (typeof b.leave === "string") {
+    await sql`delete from circle_members where id = ${b.leave} and code = ${code}`;
+    return Response.json({ ok: true });
+  }
 
   if (typeof b.token === "string") {
     if (hash(b.token) !== circle.admin_hash) return Response.json({ error: "Only the circle's creator can change this." }, { status: 403 });

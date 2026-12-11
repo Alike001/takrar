@@ -237,6 +237,59 @@ export default function Home() {
         </ol>
       </section>
 
+      {/* Circles */}
+      <section className="bg-parchment">
+        <div className="mx-auto grid w-full max-w-6xl items-center gap-12 px-4 py-20 sm:px-6 lg:grid-cols-[1fr_auto]">
+          <div>
+            <p className="text-sm font-semibold uppercase tracking-wider text-gold">Circles</p>
+            <h2 className="mt-3 font-display text-4xl font-semibold tracking-tight text-green">
+              Memorise together, one ayah a week.
+            </h2>
+            <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted">
+              Start a circle for your family, halaqah or class and send the link. Everyone practises the same ayah, and
+              the circle sees who has listened, memorised and recited it. Takrar counts it from their own practice, so
+              nobody has to report anything.
+            </p>
+            <ol className="mt-8 grid max-w-xl gap-3 sm:grid-cols-3">
+              {[
+                { icon: Headphones, t: "Listened", b: "Looped the ayah" },
+                { icon: GraduationCap, t: "Memorised", b: "Finished the lesson" },
+                { icon: Mic, t: "Recited", b: "Every word heard right" },
+              ].map((x) => (
+                <li key={x.t} className="rounded-3xl bg-paper p-4 shadow-sm">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-gold text-night">
+                    <x.icon className="h-5 w-5" />
+                  </span>
+                  <span className="mt-3 block font-display text-lg font-semibold text-green">{x.t}</span>
+                  <span className="block text-sm text-muted">{x.b}</span>
+                </li>
+              ))}
+            </ol>
+            <Link
+              href="/circles"
+              className="mt-8 inline-flex min-h-12 items-center gap-2 rounded-full bg-green px-6 font-semibold text-paper hover:bg-green/90"
+            >
+              <Users className="h-5 w-5" /> Start a circle
+            </Link>
+          </div>
+          <Link href="/circles" className="group mx-auto block w-64 sm:w-72 lg:rotate-[3deg]">
+            <div className="rounded-[2.6rem] bg-night p-2.5 shadow-2xl shadow-green/30 ring-1 ring-gold/30 transition-transform duration-300 group-hover:-translate-y-2">
+              <div className="relative overflow-hidden rounded-[2.1rem] bg-paper pt-8">
+                <span className="absolute left-1/2 top-2 z-10 h-5 w-16 -translate-x-1/2 rounded-full bg-night" aria-hidden="true" />
+                <Image
+                  src="/screens/circle.webp"
+                  alt="A Takrar circle called Our family: the ayah of the week, Al-Kawthar 108:1, and each member's steps with it."
+                  width={520}
+                  height={1125}
+                  className="h-auto w-full"
+                  sizes="288px"
+                />
+              </div>
+            </div>
+          </Link>
+        </div>
+      </section>
+
       {/* For the whole ummah */}
       <section className="mx-auto w-full max-w-6xl px-4 pb-20 sm:px-6">
         <div className="pattern-night grid items-center gap-8 overflow-hidden rounded-[36px] p-6 text-paper sm:p-10 lg:grid-cols-[auto_1fr]">
