@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BookOpen, BookOpenText, GraduationCap, Users } from "lucide-react";
 import Logo from "./Logo";
+import NowPlayingBar from "./NowPlayingBar";
 import ThemeToggle from "./ThemeToggle";
 import Account from "./Account";
 
@@ -26,7 +27,7 @@ export default function SiteNav({
         className={
           dark
             ? "relative z-10"
-            : "border-b border-green/10 bg-paper/70 backdrop-blur"
+            : `border-b border-green/10 bg-paper/90 backdrop-blur ${active ? "sticky top-0 z-30" : ""}`
         }
       >
         <a
@@ -93,6 +94,7 @@ export default function SiteNav({
             </div>
           )}
         </nav>
+        {active && active !== "read" && <NowPlayingBar />}
       </header>
       {active && (
         <nav

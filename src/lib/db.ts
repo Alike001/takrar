@@ -32,6 +32,10 @@ export function db() {
       primary key (member_id, day, ayah, kind)
     )`,
     sql`alter table circle_logs add column if not exists at timestamptz not null default now()`,
+    sql`alter table circles add column if not exists goal text not null default 'memorise'`,
+    sql`alter table circles add column if not exists ayah_to text`,
+    sql`alter table circles add column if not exists set_at timestamptz`,
+    sql`update circles set set_at = created_at where set_at is null`,
   ]).catch((e) => {
     ready = null;
     throw e;

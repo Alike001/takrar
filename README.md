@@ -48,7 +48,7 @@ No account and no install. Chrome or Edge works best for reciting.
 | **Weak spots** | Words you slipped on stay outlined until you recite that ayah clean. |
 | **Paper mushaf log** | Read from your own printed mushaf? Log where you stopped in two taps. |
 | **Ramadan nights** | Thirty nights as stars, lit on nights you practised. A countdown before Ramadan, the last ten nights marked, and a night theme for taraweeh and suhoor. |
-| **Circles** | A family, halaqah or class shares one ayah of the week. Members join with a link or a 6-letter code and see who has practised it and who can recite it. No accounts or emails: just the names people choose. |
+| **Circles** | A family, halaqah or class picks what to learn together: one ayah, a page, a run of ayat or a whole surah, to memorise or to read. Members join with a link or a 6-letter code and see how far each person has got: listened, memorised, recited. No accounts or emails: just the names people choose. |
 | **Quran ID** | Optional sign-in. What you read, memorise and recite counts toward your Quran.com streak, and your place is saved there. |
 
 ## Quran Foundation APIs

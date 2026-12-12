@@ -4,32 +4,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, ChevronLeft, ChevronRight, GraduationCap, Languages, LocateFixed, Mic2, Pause, Play, X } from "lucide-react";
 import type { Chapter, Reciter, SurahPayload } from "@/lib/types";
-import { useLoopPlayer } from "@/lib/useLoopPlayer";
+import { loadSurah, surahAudio, useSurahAudio } from "@/lib/surahAudio";
 import { langOf } from "@/lib/languages";
-import { loadPrefs, loadProgress, savePrefs, saveProgress, today } from "@/lib/store";
+import { loadPrefs, savePrefs } from "@/lib/store";
 import AyahPicker from "./AyahPicker";
-import { track } from "@/lib/sync";
 import SignInNudge from "./SignInNudge";
 
 const LAST_READ = "takrar:read"; // the last ayah read, to open where the reader stopped
 const arabicDigits = (n: number) => String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]);
-
-// Surahs fetched this visit, kept in memory only.
-const surahCache = new Map<string, Promise<SurahPayload>>();
-function loadSurah(ch: number, reciter: number, lang: string) {
-  const url = `/api/surah?ch=${ch}&reciter=${reciter}&lang=${lang}`;
-  let p = surahCache.get(url);
-  if (!p) {
-    p = fetch(url).then(async (r) => {
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error ?? "Could not load this surah.");
-      return d as SurahPayload;
-    });
-    p.catch(() => surahCache.delete(url));
-    surahCache.set(url, p);
-  }
-  return p;
-}
 
 export default function SurahReader({ startKey }: { startKey: string | null }) {
   const [prefs, setPrefs] = useState(loadPrefs);
@@ -57,11 +39,11 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
   const [current, setCurrent] = useState<string | null>(null); // ayah to play from
   const [attempt, setAttempt] = useState(0);
   const [reciters, setReciters] = useState<Reciter[]>([]);
-  const player = useLoopPlayer(surah?.audioUrl ?? null);
-  // The surah files start at ayah 1, so the bismillah is played first from
-  // the same reciter's Al-Fatihah, as a reciter starts a surah.
-  const basmalaAudio = useRef<HTMLAudioElement | null>(null);
-  const [basmala, setBasmala] = useState(false);
+  // The surah plays through one player for the whole app, so it carries on
+  // while the reader visits other pages, and a pause remembers where it was.
+  const audio = useSurahAudio();
+  const here = audio.chapter === chapterNo;
+  const playing = here && audio.playing;
   const showBasmala = chapterNo !== 1 && chapterNo !== 9;
 
   useEffect(() => savePrefs(prefs), [prefs]);
@@ -74,7 +56,6 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
         setReciters(d);
         setPrefs((p) => (d.some((r) => r.id === p.reciter) ? p : { ...p, reciter: 7 }));
       });
-    return () => basmalaAudio.current?.pause();
   }, []);
 
   useEffect(() => {
@@ -107,30 +88,8 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
   const verses = useMemo(() => (surah && surah.chapter === chapterNo ? surah.verses : []), [surah, chapterNo]);
 
   // Where the reciter is: the ayah, and the word inside it.
-  const live = useMemo(() => {
-    const t = player.positionMs;
-    if (t === null) return null;
-    const v = verses.find((x) => t >= x.from && t < x.to);
-    if (!v) return null;
-    const w = v.segments.find((s) => t >= s[1] && t < s[2])?.[0] ?? null;
-    return { key: v.key, word: w };
-  }, [player.positionMs, verses]);
-
-  // Each ayah heard counts as read on Quran.com, for a signed-in reader.
-  const liveKey = live?.key ?? null;
-  useEffect(() => {
-    if (!liveKey) return;
-    const v = verses.find((x) => x.key === liveKey);
-    if (v) track(v.key, Math.max(1, (v.to - v.from) / 1000));
-  }, [liveKey, verses]);
-
-  // Remember the ayah being recited, to open there next time.
-  useEffect(() => {
-    if (!live) return;
-    try {
-      localStorage.setItem(LAST_READ, live.key);
-    } catch {}
-  }, [live]);
+  const live = playing && !audio.basmala && audio.key ? { key: audio.key, word: audio.word } : null;
+  const resumeFrom = current ?? (here ? audio.resumeKey : null);
 
   // Follow the reciter down the page, the way a finger follows the lines.
   const autoScrolling = useRef(0);
@@ -146,11 +105,11 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
       autoScrolling.current = Date.now();
       window.scrollBy({ top: r.top - window.innerHeight * 0.3, behavior: "smooth" });
     }
-  }, [live, follow]);
+  }, [live?.key, live?.word, follow]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Scrolling by hand while it plays stops the following, until asked again.
   useEffect(() => {
-    if (!player.playing) return;
+    if (!playing) return;
     const off = () => Date.now() - autoScrolling.current > 900 && setFollow(false);
     window.addEventListener("wheel", off, { passive: true });
     window.addEventListener("touchmove", off, { passive: true });
@@ -158,72 +117,28 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
       window.removeEventListener("wheel", off);
       window.removeEventListener("touchmove", off);
     };
-  }, [player.playing]);
+  }, [playing]);
 
   const nextChapter = chapters.find((c) => c.id === chapterNo + 1);
-  const stopBasmala = () => {
-    const a = basmalaAudio.current;
-    basmalaAudio.current = null;
-    if (a) {
-      a.onended = a.ontimeupdate = null;
-      a.pause();
-    }
-    setBasmala(false);
-  };
-
   const playFrom = (key: string) => {
-    const i = verses.findIndex((v) => v.key === key);
-    if (i < 0) return;
-    const last = verses[verses.length - 1];
+    if (!surah || surah.chapter !== chapterNo) return;
     setMenu(null);
     setFollow(true);
-    setCurrent(key);
-    stopBasmala();
-    const surahAudio = () => player.play({ startMs: verses[i].from, endMs: last.to, repeats: 1, gapMs: 0, rate: 1 });
-    if (i === 0 && showBasmala && surah) {
-      setBasmala(true);
-      loadSurah(1, surah.reciterUsed, lang)
-        .then((f) => {
-          const b = f.verses[0];
-          const a = new Audio(`${f.audioUrl}#t=${b.from / 1000}`);
-          basmalaAudio.current = a;
-          const done = () => {
-            if (basmalaAudio.current !== a) return;
-            stopBasmala();
-            surahAudio();
-          };
-          a.ontimeupdate = () => a.currentTime * 1000 >= b.to - 80 && done();
-          a.onended = done;
-          return a.play();
-        })
-        .catch(() => {
-          setBasmala(false);
-          surahAudio();
-        });
-    } else surahAudio();
-    // Reading counts as a day with the Quran in the 30 nights.
-    const p = loadProgress();
-    if (!p.days.includes(today())) saveProgress({ ...p, days: [...p.days, today()].slice(-400) });
+    setCurrent(null);
+    void surahAudio.start(surah, chapter?.name ?? `Surah ${chapterNo}`, key, lang);
   };
 
   const goToSurah = (ch: number, key?: string) => {
-    player.stop();
-    stopBasmala();
+    if (here) surahAudio.stop();
     setMenu(null);
     setCurrent(null);
     setTarget(key ?? `${ch}:1`);
   };
 
   const toggle = () => {
-    if (basmala) return stopBasmala();
-    if (player.playing) {
-      if (live) setCurrent(live.key);
-      return player.stop();
-    }
-    playFrom(current ?? verses[0]?.key ?? `${chapterNo}:1`);
+    if (playing) return surahAudio.pause();
+    playFrom(resumeFrom ?? verses[0]?.key ?? `${chapterNo}:1`);
   };
-
-  const playing = player.playing || basmala;
 
   return (
     <div className="pb-40 sm:pb-32">
@@ -285,9 +200,10 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
           <select
             value={reciter}
             onChange={(e) => {
-              player.stop();
-              stopBasmala();
-              if (live) setCurrent(live.key);
+              if (here) {
+                if (live) setCurrent(live.key);
+                surahAudio.stop();
+              }
               setPrefs((p) => ({ ...p, reciter: Number(e.target.value) }));
             }}
             className="min-h-10 max-w-52 truncate bg-transparent pr-1 focus:outline-none"
@@ -324,7 +240,7 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
           {showBasmala && (
             <p
               className={`quran mt-4 rounded-2xl text-3xl leading-loose transition-colors sm:text-4xl ${
-                basmala ? "bg-gold-soft/60 text-green" : "text-green"
+                playing && audio.basmala ? "bg-gold-soft/60 text-green" : "text-green"
               }`}
             >
               بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
@@ -353,9 +269,9 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
           dir="rtl"
         >
           {verses.map((v, vi) => {
-            const here = live?.key === v.key || (!live && current === v.key);
+            const atAyah = live?.key === v.key || (!live && resumeFrom === v.key);
             // While the reciter plays, the other ayat step back so the eye stays on one.
-            const dim = player.playing && live && live.key !== v.key ? "opacity-40" : "";
+            const dim = playing && live && live.key !== v.key ? "opacity-40" : "";
             const newPage = vi > 0 && verses[vi - 1].page !== v.page;
             const divider = newPage && (
               <span dir="ltr" className="my-3 flex items-center gap-3 font-sans text-xs font-medium text-muted" aria-hidden="true">
@@ -414,7 +330,7 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
               <section
                 key={v.key}
                 id={`a-${v.key}`}
-                className={`scroll-mt-28 rounded-3xl px-2 py-3 transition-[opacity,background-color] duration-500 sm:px-4 ${here ? "bg-gold-soft/50" : ""} ${dim}`}
+                className={`scroll-mt-28 rounded-3xl px-2 py-3 transition-[opacity,background-color] duration-500 sm:px-4 ${atAyah ? "bg-gold-soft/50" : ""} ${dim}`}
               >
                 {divider}
                 <button
@@ -475,14 +391,14 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
           >
             {playing ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
             {playing
-              ? player.loading && !basmala
+              ? audio.loading
                 ? "Loading…"
                 : "Pause"
-              : current && current !== verses[0]?.key
-                ? `Play from ayah ${current.split(":")[1]}`
+              : resumeFrom && resumeFrom !== verses[0]?.key
+                ? `Play from ayah ${resumeFrom.split(":")[1]}`
                 : "Play the surah"}
           </button>
-          {player.playing && !follow && (
+          {playing && !follow && (
             <button
               onClick={() => setFollow(true)}
               className="flex min-h-12 items-center gap-1.5 rounded-full border border-paper/25 px-3 text-sm hover:bg-paper/10"
@@ -494,7 +410,7 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
             {live ? `Ayah ${live.key.split(":")[1]} of ${verses.length}` : `${verses.length || "…"} ayat`}
           </span>
         </div>
-        {player.error && <p className="mt-2 text-center text-sm text-wrong">{player.error}</p>}
+        {here && audio.error && <p className="mt-2 text-center text-sm text-wrong">{audio.error}</p>}
       </div>
 
       {picker && (

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { pauseSurahAudio } from "./surahAudio";
 
 export type LoopSettings = {
   startMs: number;
@@ -69,6 +70,7 @@ export function useLoopPlayer(audioUrl: string | null) {
     async (settings: LoopSettings, onDone?: () => void) => {
       const audio = audioRef.current;
       if (!audio) return;
+      pauseSurahAudio(); // a surah playing in the background gives way
       stop();
       const run = runRef.current;
       setError(null);
