@@ -162,20 +162,49 @@ export function vowelSlip(said: string, expected: string, atPause: boolean): Vow
   return null;
 }
 
-// "unsure": not heard clearly enough to judge, so the reader decides.
-export type WordStatus = "pending" | "ok" | "fixed" | "wrong" | "missed" | "unsure";
+export type WordStatus = "pending" | "ok" | "fixed" | "wrong" | "missed";
 
-// The Quran listener follows trained reciters almost perfectly, but can badly
-// mishear an ordinary reader on a phone. So a mistake is only called when
-// enough of the ayah was heard exactly; otherwise Takrar says it is not sure.
-// Tried on 43 learners' recitations that people had marked correct: judging
-// every word accused 33 of them, judging only when sure accused 2.
-const SURE_SHARE = 0.6;
+// The disjointed letters that open some surahs (الٓمٓ, يسٓ, حمٓ) are read
+// by their names: "alif lam mim". A listener may write those names out, as
+// one word or several, so they are put back as the letters before comparing.
+const LETTER_NAME: Record<string, string> = {
+  ا: "الف", ل: "لام", م: "ميم", ر: "را", ص: "صاد", ك: "كاف", ه: "ها", ي: "يا",
+  ع: "عين", ط: "طا", س: "سين", ح: "حا", ق: "قاف", ن: "نون",
+};
+const DISJOINTED = new Set(["الم", "المص", "الر", "المر", "كهيعص", "طه", "طسم", "طس", "يس", "ص", "حم", "عسق", "ق", "ن"]);
 
-export function onlySure(status: WordStatus[]): WordStatus[] {
-  const right = status.filter((s) => s === "ok" || s === "fixed").length;
-  if (status.length >= 3 && right / status.length >= SURE_SHARE) return status;
-  return status.map((s) => (s === "wrong" || s === "missed" ? "unsure" : s));
+// Is this ayah word one of the disjointed letters? They carry a madd sign
+// (ٓ) on each letter in the Uthmani text, apart from طه.
+export function isDisjointed(word: string) {
+  const n = normalize(word);
+  return DISJOINTED.has(n) && (/\u0653/.test(word) || n === "طه");
+}
+
+function readLetters(said: string[], expected: string[]) {
+  const targets = expected.filter(isDisjointed);
+  if (!targets.length) return said;
+  const out: string[] = [];
+  for (let n = 0; n < said.length; n++) {
+    let hit = 0;
+    let as = "";
+    for (const t of targets) {
+      const letters = normalize(t);
+      const names = [...letters].map((c) => LETTER_NAME[c] ?? c).join("");
+      for (let k = Math.min(letters.length + 1, said.length - n); k >= 1 && !hit; k--) {
+        const run = normalize(said.slice(n, n + k).join(""));
+        if (run && (run === names || run === letters || (run.length >= 4 && sameWord(run, names)))) {
+          hit = k;
+          as = t;
+        }
+      }
+      if (hit) break;
+    }
+    if (hit) {
+      out.push(as);
+      n += hit - 1;
+    } else out.push(said[n]);
+  }
+  return out;
 }
 
 export type Alignment = {
@@ -183,6 +212,8 @@ export type Alignment = {
   heard: (string | null)[]; // what the reader said in place of a wrong word
   next: number; // index of the next word to say
   matched: number; // how many words were right, to compare guesses
+  said: string[]; // what was said, as compared (pairs joined, letter names read)
+  at: (number | null)[]; // for each word of the ayah, where in `said` it was said
 };
 
 export type AlignOptions = {
@@ -192,6 +223,9 @@ export type AlignOptions = {
   // Hold the reader to the exact letters and vowels (the Quran listening
   // model). `vowelled` is the ayah in plain vowelled spelling, word by word.
   strict?: { vowelled: string[] };
+  // Hold the reader to the exact letters, without vowels (the Quran listener
+  // on Takrar's server, which writes the letters it hears).
+  letters?: boolean;
 };
 
 // What readers often say before an ayah: the isti'adha and the basmala.
@@ -204,20 +238,24 @@ const OPENINGS = ["أعوذ", "بالله", "من", "الشيطان", "الرج�
 // A reader who slips may go back a few words and say them again: that puts
 // the slip right, the way a teacher would accept it.
 export function align(said: string[], expected: string[], opts: AlignOptions | boolean = {}): Alignment {
-  const { tentative = false, lead = 0, cue = false, strict } = typeof opts === "boolean" ? { tentative: opts } : opts;
+  const { tentative = false, lead = 0, cue = false, strict, letters = false } = typeof opts === "boolean" ? { tentative: opts } : opts;
   // In strict mode the words are compared with the vowelled spelling.
   const target = strict ? strict.vowelled : expected;
+  said = readLetters(said, expected);
   if (strict) said = joinPairs(said, target);
-  const same = (w: string, k: number) => (strict ? sameLetters(w, target[k]) : sameWord(w, target[k]));
+  const same = (w: string, k: number) => (strict || letters ? sameLetters(w, target[k]) : sameWord(w, target[k]));
   const status: WordStatus[] = expected.map(() => "pending");
   const heard: (string | null)[] = expected.map(() => null);
+  const at: (number | null)[] = expected.map(() => null);
+  let n = 0;
   const right = (k: number) => {
+    at[k] = n;
     status[k] = status[k] === "wrong" || status[k] === "missed" ? "fixed" : "ok";
   };
   let i = 0;
   let matched = 0;
   let skipped = 0;
-  for (let n = 0; n < said.length; n++) {
+  for (n = 0; n < said.length; n++) {
     const w = said[n];
     if (!normalize(w)) continue; // a pause mark or stray symbol
     const atPause = said[n + 1] === PAUSE || (n === said.length - 1 && !tentative);
@@ -228,6 +266,7 @@ export function align(said: string[], expected: string[], opts: AlignOptions | b
       if (slip && status[i] !== "fixed") {
         status[i] = "wrong";
         heard[i] = w;
+        at[i] = n;
       } else {
         right(i);
         heard[i] = slip ? heard[i] : null;
@@ -267,10 +306,11 @@ export function align(said: string[], expected: string[], opts: AlignOptions | b
       } else {
         status[i] = "wrong";
         heard[i] = w;
+        at[i] = n;
       }
     }
   }
-  return { status, heard, next: i, matched };
+  return { status, heard, next: i, matched, said, at };
 }
 
 // A short, kind explanation of a mistake, for the reader to fix it.

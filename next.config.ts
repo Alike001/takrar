@@ -4,18 +4,21 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
-  // Lets the Quran listener use more than one processor core. "credentialless"
-  // still allows audio from other sites; browsers without it ignore the line.
-  async headers() {
-    return [
-      {
-        source: "/:path*",
-        headers: [
-          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
-          { key: "Cross-Origin-Embedder-Policy", value: "credentialless" },
-        ],
-      },
-    ];
+  // The Quran listener runs on the server (src/app/api/listen) with the
+  // model file in models/. Only the Linux build of the runtime is shipped.
+  serverExternalPackages: ["onnxruntime-node"],
+  outputFileTracingIncludes: {
+    "/api/listen": [
+      "./models/quran-asr-tiny/model.int8.onnx",
+      "./node_modules/onnxruntime-node/bin/napi-v6/linux/x64/**",
+    ],
+  },
+  outputFileTracingExcludes: {
+    "/api/listen": [
+      "node_modules/onnxruntime-node/bin/napi-v6/win32/**",
+      "node_modules/onnxruntime-node/bin/napi-v6/darwin/**",
+      "node_modules/onnxruntime-node/bin/napi-v6/linux/arm64/**",
+    ],
   },
   turbopack: {
     rules: {

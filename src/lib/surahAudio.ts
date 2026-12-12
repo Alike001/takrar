@@ -141,34 +141,44 @@ async function playSurah(myRun: number, fromMs: number) {
   watch(myRun);
 }
 
-// The bismillah from the same reciter's Al-Fatihah, cut where its last word
-// ends (the ayah's own end time can run into "Al-hamdu lillah").
+// The bismillah from the same reciter's Al-Fatihah. It stops at the earliest
+// of: its last word's end, the ayah's end, and where "Al-hamdu lillah"
+// starts, since some reciters' timings run one into the other. The stop is
+// written into the address too (#t=start,end), so the browser itself stops
+// there even when the tab is in the background and timers are slowed.
 async function playBasmala(myRun: number, reciter: number, lang: string) {
   const f = await loadSurah(1, reciter, lang);
   if (myRun !== run) return;
   const v = f.verses[0];
-  const end = v.segments.length ? Math.max(...v.segments.map((s) => s[2])) : v.to;
+  const next = f.verses[1];
+  const ends = [v.to];
+  if (v.segments.length) ends.push(Math.max(...v.segments.map((s) => s[2])));
+  if (next) ends.push(next.from, ...(next.segments.length ? [Math.min(...next.segments.map((s) => s[1]))] : []));
+  const end = Math.max(v.from + 1500, Math.min(...ends.filter((x) => x > v.from)) - 40);
   await new Promise<void>((resolve) => {
-    const a = new Audio(`${f.audioUrl}#t=${v.from / 1000}`);
+    const a = new Audio(`${f.audioUrl}#t=${v.from / 1000},${end / 1000}`);
     bism = a;
     let done = false;
     const finish = () => {
       if (done) return;
       done = true;
+      clearInterval(timer);
       stopBasmala();
       resolve();
     };
-    const tick = () => {
+    const check = () => {
       if (bism !== a || myRun !== run) return finish();
       const ms = a.currentTime * 1000;
-      if (ms >= end + 60 || a.ended) return finish();
-      const left = end + 60 - ms;
+      if (ms >= end || a.ended || (a.paused && ms >= end - 300)) return finish();
+      const left = end - ms;
       if (left < 150) a.volume = Math.max(0, left / 150);
-      requestAnimationFrame(tick);
     };
+    const timer = setInterval(check, 30);
+    a.ontimeupdate = check;
+    a.onpause = check;
     a.onended = finish;
     a.onerror = finish;
-    a.play().then(() => requestAnimationFrame(tick), finish);
+    a.play().catch(finish);
   });
 }
 

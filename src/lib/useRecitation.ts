@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PAUSE, align, normalize, onlySure, plainWord, type AlignOptions, type WordStatus } from "./arabic";
-import { earOn, earReady, earSupported, hear, loadEar, openMic } from "./quranEar";
+import { PAUSE, align, normalize, type AlignOptions, type Alignment, type WordStatus } from "./arabic";
+import { confirm, join, read, type Heard } from "./ctc";
+import { hear, listenerSupported, openMic } from "./listener";
 
 // The browser's own speech recognition (Chrome, Edge, Safari). Not in every
 // browser's type definitions, so it is described here.
@@ -51,7 +52,9 @@ function joinOn(have: string[], next: string[]) {
 
 const SETTLE_MS = 1100; // a pause this long means the last word is finished
 const GIVE_UP_MS = 2200; // after a wrong last word, a pause this long ends the try
-const QUIET_MS = 5000; // most of the ayah heard, then this long in silence: the reader has finished
+
+// After the server listener fails twice, use the browser's own for a while.
+let serverDownUntil = 0;
 
 function makeRecognition(): Recognition | null {
   if (typeof window === "undefined") return null;
@@ -64,13 +67,16 @@ export const canListen = () =>
   typeof window !== "undefined" && ("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
 
 // Listens while the reader recites and lines what they say up with the words
-// of the ayah. Words are revealed one by one; mistakes are marked as they happen.
+// of the ayah. Words are revealed one by one; mistakes are marked as they
+// happen. The try only ends once every word has been heard (or a word was
+// said wrong and the reader stopped there): there is no way to pass a word
+// without saying it.
 export function useRecitation(
   expected: string[],
   onFinish?: (status: WordStatus[], heard: (string | null)[]) => void,
-  options: { lead?: number; cue?: boolean; vowelled?: string[] } = {},
+  options: { lead?: number; cue?: boolean } = {},
 ) {
-  const { lead = 0, cue = false, vowelled } = options;
+  const { lead = 0, cue = false } = options;
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState<string[]>([]);
@@ -80,152 +86,171 @@ export function useRecitation(
   const wanted = useRef(false); // the reader wants us listening
   const expectedRef = useRef(expected);
   const finishRef = useRef(onFinish);
-  // With the vowelled ayah and the Quran listener ready, the reader is held
-  // to the exact letters and vowels.
-  const strictKey = vowelled?.map(plainWord).join(" ") ?? "";
-  const strict = useMemo(() => (strictKey && strictKey.split(" ").length === expected.length ? { vowelled: strictKey.split(" ") } : undefined), [strictKey, expected.length]);
-  const [checking, setChecking] = useState(false); // a phrase is being checked
-  const [engine, setEngine] = useState<"quran" | "browser">("browser");
+  const [engine, setEngine] = useState<"quran" | "browser">("quran");
+  const [checking, setChecking] = useState(false); // waiting for the listener
+  const [served, setServed] = useState<Alignment | null>(null); // the Quran listener's judgement
   const optsRef = useRef<AlignOptions>({ lead, cue });
-  const strictRef = useRef(strict);
   useEffect(() => {
     expectedRef.current = expected;
     finishRef.current = onFinish;
     optsRef.current = { lead, cue };
-    strictRef.current = strict;
   });
   const mic = useRef<{ close: (sendRest?: boolean) => void } | null>(null);
-  const quranRun = useRef(0);
+  const run = useRef(0);
 
   const [settled, setSettled] = useState(true);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const endTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const { status: judged, next, heard } = useMemo(
-    () => align(said, expected, { tentative: !settled, lead, cue, strict: engine === "quran" ? strict : undefined }),
-    [said, expected, settled, lead, cue, strict, engine],
-  );
-  const status = useMemo(() => (engine === "quran" ? onlySure(judged) : judged), [judged, engine]);
+  const browserJudged = useMemo(() => align(said, expected, { tentative: !settled, lead, cue }), [said, expected, settled, lead, cue]);
+  const judged = engine === "quran" && served ? served : browserJudged;
+  const { status, next, heard } = judged;
   const done = expected.length > 0 && next >= expected.length;
-  const finishQuran = useRef<(() => void) | null>(null);
   const NOTHING = "Takrar did not hear you. Come closer to the microphone, then try again.";
 
   const stop = useCallback(() => {
     wanted.current = false;
+    run.current++;
     if (endTimer.current) clearTimeout(endTimer.current);
     rec.current?.abort();
     rec.current = null;
     mic.current?.close(false);
     mic.current = null;
     setListening(false);
+    setChecking(false);
   }, []);
 
-  // ---- The Quran listener: phrases cut at pauses, written down on the device.
-  const startQuran = useCallback(async () => {
+  // ---- The Quran listener on Takrar's server --------------------------
+  // Each phrase goes to the server when the reader pauses; while they are
+  // still speaking, what they have said so far goes too, so words show as
+  // they are said.
+  const startServer = useCallback(async (fallback: () => void) => {
     mic.current?.close(false);
     rec.current?.abort();
     carried.current = [];
     setSaid([]);
+    setServed(null);
     setSettled(true);
     setError(null);
     setEngine("quran");
-    wanted.current = true;
-    const run = ++quranRun.current;
-    let now: string[] = [];
-    let chain = Promise.resolve();
-    let queued = 0;
-    let speaking = false;
-    let asked = false; // the reader tapped "I've finished"
     setChecking(false);
+    wanted.current = true;
+    const myRun = ++run.current;
+    const finals: (Heard | undefined)[] = []; // what each phrase was heard as, in order
+    let partial: { id: number; h: Heard } | null = null;
+    let speakingId = 0; // the phrase being said now
+    let inFlight = 0; // phrases sent, not yet back
+    let partialBusy = false;
+    let speaking = false;
+    let failures = 0;
+    const live = () => myRun === run.current && wanted.current;
+
+    const finish = (a: Alignment, words: string[]) => {
+      if (!live()) return;
+      wanted.current = false;
+      mic.current?.close(false);
+      mic.current = null;
+      setListening(false);
+      setChecking(false);
+      if (!words.length) return setError(NOTHING);
+      finishRef.current?.(a.status.map((s) => (s === "pending" ? "missed" : s)), a.heard);
+    };
 
     const evaluate = () => {
-      if (run !== quranRun.current || !wanted.current) return;
+      if (!live()) return;
+      const parts = finals.filter((x): x is Heard => !!x);
+      const h = join(partial ? [...parts, partial.h] : parts);
+      const words = read(h);
       const exp = expectedRef.current;
-      const o = { ...optsRef.current, strict: strictRef.current };
-      setSaid(now);
-      setSettled(queued === 0);
-      setChecking(queued > 0);
-      const tentative = queued > 0;
-      const result = align(now, exp, { ...o, tentative });
-      const finish = (a: typeof result) => {
-        if (!wanted.current || run !== quranRun.current) return;
-        wanted.current = false;
-        mic.current?.close(false);
-        mic.current = null;
-        setListening(false);
-        if (!now.length) return setError(NOTHING);
-        // Words never reached are left out, or were said but not made out.
-        finishRef.current?.(onlySure(a.status.map((s) => (s === "pending" ? "missed" : s))), a.heard);
-      };
+      const tentative = inFlight > 0 || !!partial || speaking;
+      let a = confirm(h, align(words, exp, { ...optsRef.current, letters: true, tentative }), exp);
+      if (partial) {
+        // Words still being said can turn a word green, but never red:
+        // a word cut off mid-way looks like a mistake until it is finished.
+        const sure = read(join(parts)).length;
+        a = { ...a, status: a.status.map((s, k) => ((s === "wrong" || s === "missed") && (a.at[k] ?? a.said.length) >= sure ? "pending" : s)) };
+        const first = a.status.findIndex((s) => s === "pending");
+        if (first >= 0 && first < a.next) a = { ...a, next: first };
+      }
+      // Show what was heard once each phrase is finished, not half-words.
+      setSaid(partial ? read(join(parts)) : words);
+      setServed(a);
+      setChecking(inFlight > 0 && !partial);
       if (endTimer.current) clearTimeout(endTimer.current);
-      if (!tentative && (asked || result.next >= exp.length)) finish(result);
-      else if (!tentative && result.status[exp.length - 1] === "wrong") {
-        endTimer.current = setTimeout(() => finish(align(now, exp, o)), GIVE_UP_MS);
-      } else if (!tentative && !speaking && now.filter((w) => w !== PAUSE).length >= exp.length * 0.6) {
-        endTimer.current = setTimeout(() => finish(align(now, exp, o)), QUIET_MS);
+      if (tentative) return;
+      if (a.next >= exp.length) finish(a, words);
+      else if (a.status[a.next] === "wrong") {
+        // Said a word wrong and stopped there: end the try so they can put
+        // it right (a little longer mid-ayah, in case they are thinking).
+        endTimer.current = setTimeout(() => finish(a, words), a.next === exp.length - 1 ? GIVE_UP_MS : 5000);
       }
     };
-    finishQuran.current = () => {
-      asked = true;
-      mic.current?.close(true); // sends what was still being said
-      mic.current = null;
-      evaluate();
+
+    const failed = () => {
+      failures++;
+      if (failures < 2) return;
+      serverDownUntil = Date.now() + 120_000;
+      if (!live()) return;
+      stop();
+      fallback();
     };
 
     try {
-      const opened = await openMic((p) => {
-        if (run !== quranRun.current) return;
-        queued++;
-        chain = chain.then(async () => {
-          const text = await hear(p.audio);
-          if (run !== quranRun.current) return;
-          queued--;
-          if (text === null) setError("Takrar could not check that part. Say it again.");
-          else {
-            const w = words(text);
-            if (w.length) {
-              now = p.paused ? [...now, ...w, PAUSE] : [...now, ...w];
-              setError(null);
-            }
-          }
+      const opened = await openMic(
+        (p) => {
+          if (!live()) return;
+          const id = speakingId++;
+          inFlight++;
+          const send = (tries: number): Promise<void> =>
+            hear(p.audio).then(
+              (h) => {
+                finals[id] = h;
+              },
+              () => (tries > 0 ? send(tries - 1) : failed()),
+            );
+          void send(1).finally(() => {
+            inFlight--;
+            if (partial?.id === id) partial = null;
+            evaluate();
+          });
           evaluate();
-        });
-        evaluate();
-      }, (talking) => {
-        speaking = talking;
-        // Still reciting: do not end on them.
-        if (talking && endTimer.current) clearTimeout(endTimer.current);
-      });
+        },
+        (talking) => {
+          speaking = talking;
+          if (talking && endTimer.current) clearTimeout(endTimer.current);
+          if (!talking) evaluate();
+        },
+        (audio) => {
+          if (!live() || partialBusy) return;
+          const id = speakingId;
+          partialBusy = true;
+          hear(audio)
+            .then(
+              (h) => {
+                if (finals[id] === undefined && id >= speakingId) partial = { id, h };
+              },
+              () => {},
+            )
+            .finally(() => {
+              partialBusy = false;
+              evaluate();
+            });
+        },
+      );
       // Stopped, or started again, while the browser was asking about the mic.
-      if (run !== quranRun.current || !wanted.current) return opened.close(false);
+      if (!live()) return opened.close(false);
       mic.current = opened;
       setListening(true);
     } catch {
       wanted.current = false;
       setError("Takrar needs the microphone to hear you. Allow it in your browser and try again.");
     }
-  }, []);
+  }, [stop]);
 
-  const start = useCallback(() => {
-    if (earReady() && earOn() && strictRef.current) return void startQuran();
+  // ---- The browser's own speech recognition (when the server is out of reach)
+  const startBrowser = useCallback(() => {
     setEngine("browser");
+    setServed(null);
     const r = makeRecognition();
-    if (!r && earSupported() && strictRef.current) {
-      // No speech in this browser: get the Quran listener, then listen.
-      setError(null);
-      wanted.current = true;
-      setListening(true);
-      loadEar().then(
-        () => {
-          if (wanted.current) void startQuran();
-        },
-        () => {
-          wanted.current = false;
-          setListening(false);
-          setError("Could not get the Quran listener. Check the connection and try again.");
-        },
-      );
-      return;
-    }
     if (!r) {
       setError("This browser can't listen. Try Chrome, Edge or Safari, or tap each word to check yourself.");
       return;
@@ -313,11 +338,21 @@ export function useRecitation(
     } catch {
       setError("Could not start listening. Tap again.");
     }
-  }, [startQuran]);
+  }, []);
+
+  const start = useCallback(() => {
+    if (listenerSupported() && Date.now() > serverDownUntil)
+      return void startServer(() => {
+        if (canListen()) startBrowser();
+        else setError("Takrar's listener can't be reached. Check your connection and try again.");
+      });
+    startBrowser();
+  }, [startServer, startBrowser]);
 
   useEffect(
     () => () => {
       wanted.current = false;
+      run.current++;
       rec.current?.abort();
       mic.current?.close(false);
       if (settleTimer.current) clearTimeout(settleTimer.current);
@@ -326,27 +361,16 @@ export function useRecitation(
     [],
   );
 
-  // "I've finished": end here, whatever was or was not picked up. Words the
-  // browser's listener did not get are left for the reader to judge.
-  const finishNow = () => {
-    if (!wanted.current) return;
-    if (engine === "quran") return finishQuran.current?.();
-    const a = align(said, expected, { lead, cue });
-    stop();
-    if (!said.length) return setError(NOTHING);
-    finishRef.current?.(a.status.map((s) => (s === "ok" || s === "fixed" ? s : "unsure")), a.heard);
-  };
-
   const reset = useCallback(() => {
     carried.current = [];
     sessionFinals.current.clear();
     setSaid([]);
+    setServed(null);
   }, []);
 
   return {
     start,
     stop,
-    finishNow,
     reset,
     listening,
     error,
@@ -359,5 +383,7 @@ export function useRecitation(
     heard: said.filter((w) => w !== PAUSE).slice(-6).join(" "),
   };
 }
+
+export const listens = () => listenerSupported() || canListen();
 
 export type { WordStatus };
