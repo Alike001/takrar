@@ -60,12 +60,14 @@ export default function Account({ back }: { back: string }) {
           aria-expanded={open}
           className="flex h-10 items-center gap-1 rounded-full bg-green-soft px-2.5 text-sm font-semibold text-green"
           title="Signed in with Quran ID"
+          aria-label={`${me.name ?? "You"}: ${me.streak ?? 0}-day Quran.com streak. Open your account`}
         >
           <span className="flex h-6 w-6 items-center justify-center rounded-full bg-green text-xs text-paper">
             {(me.name ?? "R")[0].toUpperCase()}
           </span>
           <Flame className="h-4 w-4 text-gold" />
           {me.streak ?? 0}
+          <span className="hidden font-normal sm:inline">{me.streak === 1 ? "day" : "days"}</span>
         </button>
       ) : (
         <a
@@ -75,7 +77,7 @@ export default function Account({ back }: { back: string }) {
           aria-label="Sign in with Quran ID"
         >
           <UserRound className="h-4 w-4" />
-          <span className="hidden sm:inline">Sign in</span>
+          <span>Sign in</span>
         </a>
       )}
       {open && me?.signedIn && (

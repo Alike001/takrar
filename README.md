@@ -25,15 +25,15 @@ Quran apps repeat the whole verse. But hifz rarely breaks on a whole verse. It b
 
 ## Try it in one minute
 
-No account and no install. Chrome or Edge works best for reciting.
+No account, no install, nothing to download. Works in any modern browser on a phone or a computer.
 
 1. **Loop a phrase:** open [Al-Fatihah](https://takrar.vercel.app/loop?v=1:1) and tap any word. Its phrase loops.
 2. **Memorise:** press **Memorise** for a guided lesson: listen, say it back, recite with the words hidden.
-3. **Recite:** press **Recite**, allow the microphone, and recite. Words appear as you say them. Say one wrong and Takrar tells you why, then listens while you say it again.
-4. **Read along:** open [Ya-Sin](https://takrar.vercel.app/read?v=36:1) and press **Play the surah**. The recited word lights up and the page follows.
-5. **Circles:** open [Circles](https://takrar.vercel.app/circles), start one for your family, and send the link. Anything you practise then shows on the circle's board.
+3. **Recite:** press **Recite**, allow the microphone, and recite from memory. Words turn green as you say them. Skip or change a word and Takrar marks it, tells you why, then listens while you say that part again. Try saying a word wrong on purpose.
+4. **Read along:** open [Ya-Sin](https://takrar.vercel.app/read?v=36:1) and press **Play the surah**. The recited word lights up and the page follows. Pause and play again: it carries on from the same word.
+5. **Circles:** open [Circles](https://takrar.vercel.app/circles), start one for your family, and send the link. Everyone's name and progress (listened, memorised, recited) shows on the circle's board.
 6. **Kids mode:** [Al-Ikhlas for kids](https://takrar.vercel.app/loop?v=112:1&kids=1).
-7. **Quran ID (optional):** press **Sign in** at the top. Production access is in review with the Quran Foundation, so sign-in uses their test server for now; you can create a free account there.
+7. **Quran ID (optional):** press **Sign in** at the top and use your Quran.com account. What you practise counts toward your Quran.com streak.
 
 ## What it does
 
@@ -41,14 +41,14 @@ No account and no install. Chrome or Edge works best for reciting.
 | --- | --- |
 | **One-tap phrase loop** | Tap a word and its phrase loops. Phrases follow the mushaf's own pause marks, and you can also pick exact words. The loop stops cleanly before the next word. |
 | **Memorise mode** | A step-by-step lesson for any ayah: listen, echo, recite with the words hidden, then join the phrases. |
-| **Recite and be corrected** | Takrar listens and reveals each word as you say it. A slip is explained (skipped, cut short, a letter different, a different word). You fix it by voice, and after two misses it plays that part once for you. |
+| **Recite and be corrected** | A Quran speech model listens and reveals each word as you say it. A skipped, changed or cut-short word is marked and explained, but only when the audio clearly shows it. You fix it by voice, and after two misses it plays that part once for you. The ayah only counts as memorised when every word was heard: there is no button to skip that. |
 | **Read along** | The whole surah, the recited word lit up, the page scrolling with the reciter, page and juz dividers like a printed mushaf. |
 | **Kids mode** | Its own bright look and round font, big letters, each phrase in its own colour, short surahs first, a star for every step. |
 | **For every reader** | Meanings word by word in 14 languages (Urdu, Hausa, Yoruba, Bahasa, Bengali, Turkish, French…). **Pronounce** shows each word in English letters. |
 | **Weak spots** | Words you slipped on stay outlined until you recite that ayah clean. |
 | **Paper mushaf log** | Read from your own printed mushaf? Log where you stopped in two taps. |
 | **Ramadan nights** | Thirty nights as stars, lit on nights you practised. A countdown before Ramadan, the last ten nights marked, and a night theme for taraweeh and suhoor. |
-| **Circles** | A family, halaqah or class picks what to learn together: one ayah, a page, a run of ayat or a whole surah, to memorise or to read. Members join with a link or a 6-letter code and see how far each person has got: listened, memorised, recited. No accounts or emails: just the names people choose. |
+| **Circles** | A family, halaqah or class picks what to learn together: one ayah, a page, a run of ayat or a whole surah, to memorise or to read. Members join with a link or a 6-letter code. Every member's name and steps (listened, memorised, recited) are shown in words, with a progress bar for the circle. The person who started it can change the goal or end the circle. No accounts or emails: just the names people choose. |
 | **Quran ID** | Optional sign-in. What you read, memorise and recite counts toward your Quran.com streak, and your place is saved there. |
 
 ## Quran Foundation APIs
@@ -87,11 +87,15 @@ Keys come from [dev-console.quran.foundation](https://dev-console.quran.foundati
 
 ## Next
 
-- **Production Quran ID** once the Quran Foundation approves it.
+- **Harakat and tajweed feedback:** the listener checks words and letters today. Next is checking vowels and tajweed rules, which needs a model trained on sounds, not letters.
 - **Circle reminders:** a gentle nudge to members who haven't practised the week's ayah.
+- **Offline reciting** for places with weak internet, using the same small model on the phone.
+
+## Credits
+
+- Quran text, translations, word timings and recitations: the [Quran Foundation](https://quran.foundation).
+- Quran listener: [quran-asr-tiny](https://huggingface.co/Abdou/quran-asr-tiny) by Abdeladim Fadheli (MIT), in `models/quran-asr-tiny`.
 
 ## Made by
 
 **Hammed Ali Oyeleye** · [@IamAlikeX](https://x.com/IamAlikeX). Built during BuildGood week, 7–13 December 2026.
-
-Quran text, translations and recitations are from the [Quran Foundation](https://quran.foundation).

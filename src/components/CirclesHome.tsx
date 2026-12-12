@@ -91,8 +91,20 @@ export default function CirclesHome() {
   );
 }
 
+// Surah names, fetched once for every card.
+let chapterNames: Promise<Map<number, string>> | null = null;
+const namesOf = () =>
+  (chapterNames ??= fetch("/api/chapters")
+    .then((r) => r.json())
+    .then((d: { id: number; name: string }[]) => new Map(d.map((c) => [c.id, c.name])))
+    .catch(() => {
+      chapterNames = null;
+      return new Map<number, string>();
+    }));
+
 function CircleCard({ circle }: { circle: MyCircle }) {
   const [s, setS] = useState<Summary | null>(null);
+  const [surah, setSurah] = useState<string | undefined>();
   useEffect(() => {
     fetch(`/api/circles/${circle.code}`)
       .then((r) => {
@@ -100,42 +112,69 @@ function CircleCard({ circle }: { circle: MyCircle }) {
         if (r.status === 404) leaveCircle(circle.code);
         return r.ok ? r.json() : null;
       })
-      .then((d) => d && setS(d))
+      .then((d) => {
+        if (!d) return;
+        setS(d);
+        namesOf().then((m) => setSurah(m.get(d.goal.chapter)));
+      })
       .catch(() => {});
   }, [circle.code]);
   const size = s ? goalSize(s.goal) : 1;
-  const finished = (m: Summary["members"][number]) => (s?.goal.kind === "read" ? m.heard : m.recited) >= size;
+  const step = s?.goal.kind === "read" ? "read" : "recited";
+  const progress = (m: Summary["members"][number]) => Math.min(size, s?.goal.kind === "read" ? m.heard : m.recited);
+  const finished = (m: Summary["members"][number]) => progress(m) >= size;
   const done = s?.members.filter(finished).length ?? 0;
+  const total = s?.members.length ?? 0;
   return (
     <li>
       <a href={`/c/${circle.code}`} className="block rounded-3xl bg-paper p-4 ring-1 ring-green/10 transition hover:ring-gold">
         <div className="flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-green font-display text-lg font-semibold text-paper">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-green font-display text-lg font-semibold text-paper">
             {circle.name[0]?.toUpperCase()}
           </span>
           <div className="min-w-0 flex-1">
             <p className="truncate font-display text-lg font-semibold text-green">{circle.name}</p>
-            <p className="text-xs text-muted">
-              {s ? `${goalText(s.goal)} · ${done} of ${s.members.length} done` : "Loading…"}
-            </p>
+            <p className="truncate text-sm text-muted">{s ? goalText(s.goal, surah) : "Loading…"}</p>
           </div>
-          <ArrowRight className="h-5 w-5 text-muted" />
+          <span className="hidden shrink-0 items-center gap-1 text-sm font-semibold text-green sm:flex">
+            Open <ArrowRight className="h-4 w-4" />
+          </span>
+          <ArrowRight className="h-5 w-5 shrink-0 text-muted sm:hidden" />
         </div>
         {s && (
-          <div className="mt-3 flex items-center gap-1.5 pl-14">
-            {s.members.slice(0, 8).map((m, i) => (
-              <span
-                key={i}
-                title={m.name}
-                className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold ${
-                  finished(m) ? "bg-gold text-night" : "bg-green-soft text-green"
-                }`}
-              >
-                {finished(m) ? <StarMark className="h-3.5 w-3.5" /> : m.name[0]?.toUpperCase()}
+          <>
+            <div className="mt-3 flex items-center gap-2">
+              <div className="h-2 flex-1 overflow-hidden rounded-full bg-green-soft" aria-hidden="true">
+                <div className="h-full rounded-full bg-gold" style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
+              </div>
+              <span className="shrink-0 text-xs font-semibold text-green">
+                {done} of {total} {step === "read" ? "have read it" : "have recited it"}
               </span>
-            ))}
-            {s.members.length > 8 && <span className="text-xs text-muted">+{s.members.length - 8}</span>}
-          </div>
+            </div>
+            <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Members">
+              {s.members.slice(0, 12).map((m, i) => (
+                <li
+                  key={i}
+                  className={`flex min-h-8 items-center gap-1.5 rounded-full py-1 pl-1 pr-3 text-sm ${
+                    finished(m) ? "bg-gold-soft text-green" : "bg-green-soft/60 text-green"
+                  }`}
+                >
+                  <span
+                    className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${
+                      finished(m) ? "bg-gold text-night" : "bg-paper text-green"
+                    }`}
+                  >
+                    {finished(m) ? <StarMark className="h-3.5 w-3.5" /> : m.name[0]?.toUpperCase()}
+                  </span>
+                  <span className="max-w-32 truncate font-medium">{m.name}</span>
+                  <span className="text-xs text-muted">
+                    {finished(m) ? "done" : size > 1 ? `${progress(m)}/${size}` : "not yet"}
+                  </span>
+                </li>
+              ))}
+              {s.members.length > 12 && <li className="self-center text-xs text-muted">+{s.members.length - 12} more</li>}
+            </ul>
+          </>
         )}
       </a>
     </li>

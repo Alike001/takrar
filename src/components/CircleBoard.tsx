@@ -360,42 +360,27 @@ export default function CircleBoard({ code, fresh }: { code: string; fresh: bool
                     {m.name}
                     {me?.member === m.id ? <span className="font-normal text-muted"> (you)</span> : null}
                   </p>
-                  <p className="text-xs text-muted">
-                    {size > 1 ? `${steps[steps.length - 1].label} ${Math.min(m[finalStep], size)} of ${size} · ` : ""}
-                    last practised {ago(m.lastAt)}
-                  </p>
-                </div>
-                <span className="flex shrink-0 gap-1">
-                  {steps.map((s) => {
-                    const n = Math.min(m[s.key], size);
-                    const half = s.key === "recited" && n < size && m.tried > 0;
-                    const pct = (n / size) * 360;
-                    return (
-                      <span
-                        key={s.key}
-                        title={`${s.label}: ${n} of ${size}${half ? " (tried, still polishing)" : ""}`}
-                        className="flex h-8 w-8 items-center justify-center rounded-full"
-                        style={{
-                          background:
-                            n >= size
-                              ? "var(--color-gold)"
-                              : `conic-gradient(var(--color-gold) ${pct}deg, ${half ? "var(--color-gold-soft)" : "rgb(0 0 0 / 0.05)"} 0)`,
-                        }}
-                      >
+                  <p className="text-xs text-muted">last practised {ago(m.lastAt)}</p>
+                  <span className="mt-1.5 flex flex-wrap gap-1">
+                    {steps.map((s) => {
+                      const n = Math.min(m[s.key], size);
+                      const ok = n >= size;
+                      const half = s.key === "recited" && !ok && m.tried > 0;
+                      return (
                         <span
-                          className={`flex h-6 w-6 items-center justify-center rounded-full ${
-                            n >= size ? "bg-gold text-night" : n > 0 || half ? "bg-paper text-green" : "bg-paper text-green/30"
+                          key={s.key}
+                          className={`flex min-h-7 items-center gap-1 rounded-full px-2.5 text-xs font-semibold ${
+                            ok ? "bg-gold-soft text-green" : n > 0 || half ? "bg-green-soft text-green" : "bg-green-soft/40 text-muted"
                           }`}
                         >
-                          <s.icon className="h-3.5 w-3.5" />
+                          {ok ? <Check className="h-3.5 w-3.5 text-gold" /> : <s.icon className="h-3.5 w-3.5" />}
+                          {s.label}
+                          {!ok && (size > 1 ? ` ${n}/${size}` : half ? " · trying" : "")}
                         </span>
-                        <span className="sr-only">
-                          {s.label}: {n} of {size}
-                        </span>
-                      </span>
-                    );
-                  })}
-                </span>
+                      );
+                    })}
+                  </span>
+                </div>
               </li>
             );
           })}
