@@ -137,6 +137,11 @@ export default function SurahReader({ startKey }: { startKey: string | null }) {
 
   const toggle = () => {
     if (playing) return surahAudio.pause();
+    // Carry on from the very moment it was paused.
+    if (here && !current && audio.resumeKey) {
+      setFollow(true);
+      return surahAudio.resume();
+    }
     playFrom(resumeFrom ?? verses[0]?.key ?? `${chapterNo}:1`);
   };
 

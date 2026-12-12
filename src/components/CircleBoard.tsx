@@ -88,6 +88,7 @@ export default function CircleBoard({ code, fresh }: { code: string; fresh: bool
   const [sheet, setSheet] = useState<null | "goal" | "leave" | "end">(null);
   const [draft, setDraft] = useState<Goal | null>(null);
   const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
     fetch(`/api/circles/${code}`)
@@ -144,11 +145,13 @@ export default function CircleBoard({ code, fresh }: { code: string; fresh: bool
   };
 
   const leave = async () => {
+    setBusy(true);
     if (me) await post({ leave: me.member }).catch(() => {});
     leaveCircle(code);
     router.push("/circles");
   };
   const end = async () => {
+    setBusy(true);
     if (me?.token) await post({ token: me.token, end: true }).catch(() => {});
     leaveCircle(code);
     router.push("/circles");
@@ -462,7 +465,7 @@ export default function CircleBoard({ code, fresh }: { code: string; fresh: bool
           {sheet === "leave" && (
             <>
               <p className="text-sm text-muted">Your name comes off the circle. You can join again any time with the code {code}.</p>
-              <SheetButtons onCancel={() => setSheet(null)} onConfirm={leave} confirm="Leave" />
+              <SheetButtons busy={busy} onCancel={() => setSheet(null)} onConfirm={leave} confirm="Leave" busyText="Leaving…" />
             </>
           )}
           {sheet === "end" && (
@@ -470,7 +473,7 @@ export default function CircleBoard({ code, fresh }: { code: string; fresh: bool
               <p className="text-sm text-muted">
                 The circle closes for everyone in it, and its progress is deleted. This can&apos;t be undone.
               </p>
-              <SheetButtons onCancel={() => setSheet(null)} onConfirm={end} confirm="End the circle" />
+              <SheetButtons busy={busy} onCancel={() => setSheet(null)} onConfirm={end} confirm="End the circle" busyText="Ending…" />
             </>
           )}
         </Sheet>
@@ -506,14 +509,31 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
   );
 }
 
-function SheetButtons({ onCancel, onConfirm, confirm }: { onCancel: () => void; onConfirm: () => void; confirm: string }) {
+function SheetButtons({
+  onCancel,
+  onConfirm,
+  confirm,
+  busy,
+  busyText,
+}: {
+  onCancel: () => void;
+  onConfirm: () => void;
+  confirm: string;
+  busy: boolean;
+  busyText: string;
+}) {
   return (
     <div className="mt-5 grid grid-cols-2 gap-2">
       <button onClick={onCancel} className="min-h-12 rounded-full font-semibold text-green ring-1 ring-green/15 hover:ring-gold">
         Cancel
       </button>
-      <button onClick={onConfirm} className="min-h-12 rounded-full bg-wrong font-semibold text-paper">
-        {confirm}
+      <button
+        type="button"
+        onClick={onConfirm}
+        disabled={busy}
+        className="relative z-10 min-h-12 rounded-full bg-wrong font-semibold text-paper disabled:opacity-60"
+      >
+        {busy ? busyText : confirm}
       </button>
     </div>
   );

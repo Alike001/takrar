@@ -69,6 +69,7 @@ let frame: number | null = null;
 let run = 0;
 let lastTracked: string | null = null;
 let lastLang = "en";
+let resumeMs: number | null = null; // the exact moment a pause stopped
 
 function stopFrames() {
   if (frame !== null) cancelAnimationFrame(frame);
@@ -174,7 +175,7 @@ async function playBasmala(myRun: number, reciter: number, lang: string) {
 export const surahAudio = {
   // Play a surah from one of its ayat. From the first ayah (not Al-Fatihah or
   // At-Tawbah) the reciter's bismillah comes first.
-  async start(payload: SurahPayload, name: string, key: string, lang: string) {
+  async start(payload: SurahPayload, name: string, key: string, lang: string, atMs?: number) {
     const i = payload.verses.findIndex((v) => v.key === key);
     if (i < 0) return;
     run += 1;
@@ -185,7 +186,8 @@ export const surahAudio = {
     audio?.pause();
     surah = payload;
     lastTracked = null;
-    const withBasmala = i === 0 && payload.chapter !== 1 && payload.chapter !== 9;
+    const withBasmala = atMs === undefined && i === 0 && payload.chapter !== 1 && payload.chapter !== 9;
+    resumeMs = null;
     set({
       chapter: payload.chapter,
       name,
@@ -204,20 +206,22 @@ export const surahAudio = {
     const p = loadProgress();
     if (!p.days.includes(today())) saveProgress({ ...p, days: [...p.days, today()].slice(-400) });
     if (withBasmala) await playBasmala(myRun, payload.reciterUsed, lang).catch(() => {});
-    await playSurah(myRun, payload.verses[i].from);
+    await playSurah(myRun, atMs ?? payload.verses[i].from);
   },
   pause() {
     if (!state.playing) return;
     run += 1;
     stopFrames();
     stopBasmala();
+    // Keep the exact place (a second back, to catch the word again).
+    resumeMs = audio && !state.basmala ? Math.max(0, audio.currentTime * 1000 - 800) : null;
     audio?.pause();
     set({ playing: false, loading: false, basmala: false, positionMs: null, resumeKey: state.key ?? state.resumeKey });
     mediaState("paused");
   },
   // Go on from where it was paused.
   resume() {
-    if (surah && state.resumeKey) void this.start(surah, state.name, state.resumeKey, lastLang);
+    if (surah && state.resumeKey) void this.start(surah, state.name, state.resumeKey, lastLang, resumeMs ?? undefined);
   },
   stop() {
     this.pause();
