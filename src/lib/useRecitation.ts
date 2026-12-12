@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { align, normalize, type AlignOptions, type WordStatus } from "./arabic";
+import { PAUSE, align, normalize, onlySure, plainWord, type AlignOptions, type WordStatus } from "./arabic";
+import { earOn, earReady, earSupported, hear, loadEar, openMic } from "./quranEar";
 
 // The browser's own speech recognition (Chrome, Edge, Safari). Not in every
 // browser's type definitions, so it is described here.
@@ -50,6 +51,7 @@ function joinOn(have: string[], next: string[]) {
 
 const SETTLE_MS = 1100; // a pause this long means the last word is finished
 const GIVE_UP_MS = 2200; // after a wrong last word, a pause this long ends the try
+const QUIET_MS = 5000; // most of the ayah heard, then this long in silence: the reader has finished
 
 function makeRecognition(): Recognition | null {
   if (typeof window === "undefined") return null;
@@ -66,9 +68,9 @@ export const canListen = () =>
 export function useRecitation(
   expected: string[],
   onFinish?: (status: WordStatus[], heard: (string | null)[]) => void,
-  options: { lead?: number; cue?: boolean } = {},
+  options: { lead?: number; cue?: boolean; vowelled?: string[] } = {},
 ) {
-  const { lead = 0, cue = false } = options;
+  const { lead = 0, cue = false, vowelled } = options;
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState<string[]>([]);
@@ -78,32 +80,152 @@ export function useRecitation(
   const wanted = useRef(false); // the reader wants us listening
   const expectedRef = useRef(expected);
   const finishRef = useRef(onFinish);
-  const optsRef = useRef({ lead, cue });
+  // With the vowelled ayah and the Quran listener ready, the reader is held
+  // to the exact letters and vowels.
+  const strictKey = vowelled?.map(plainWord).join(" ") ?? "";
+  const strict = useMemo(() => (strictKey && strictKey.split(" ").length === expected.length ? { vowelled: strictKey.split(" ") } : undefined), [strictKey, expected.length]);
+  const [checking, setChecking] = useState(false); // a phrase is being checked
+  const [engine, setEngine] = useState<"quran" | "browser">("browser");
+  const optsRef = useRef<AlignOptions>({ lead, cue });
+  const strictRef = useRef(strict);
   useEffect(() => {
     expectedRef.current = expected;
     finishRef.current = onFinish;
     optsRef.current = { lead, cue };
+    strictRef.current = strict;
   });
+  const mic = useRef<{ close: (sendRest?: boolean) => void } | null>(null);
+  const quranRun = useRef(0);
 
   const [settled, setSettled] = useState(true);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const endTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const { status, next, heard } = useMemo(
-    () => align(said, expected, { tentative: !settled, lead, cue }),
-    [said, expected, settled, lead, cue],
+  const { status: judged, next, heard } = useMemo(
+    () => align(said, expected, { tentative: !settled, lead, cue, strict: engine === "quran" ? strict : undefined }),
+    [said, expected, settled, lead, cue, strict, engine],
   );
+  const status = useMemo(() => (engine === "quran" ? onlySure(judged) : judged), [judged, engine]);
   const done = expected.length > 0 && next >= expected.length;
+  const finishQuran = useRef<(() => void) | null>(null);
+  const NOTHING = "Takrar did not hear you. Come closer to the microphone, then try again.";
 
   const stop = useCallback(() => {
     wanted.current = false;
     if (endTimer.current) clearTimeout(endTimer.current);
     rec.current?.abort();
     rec.current = null;
+    mic.current?.close(false);
+    mic.current = null;
     setListening(false);
   }, []);
 
+  // ---- The Quran listener: phrases cut at pauses, written down on the device.
+  const startQuran = useCallback(async () => {
+    mic.current?.close(false);
+    rec.current?.abort();
+    carried.current = [];
+    setSaid([]);
+    setSettled(true);
+    setError(null);
+    setEngine("quran");
+    wanted.current = true;
+    const run = ++quranRun.current;
+    let now: string[] = [];
+    let chain = Promise.resolve();
+    let queued = 0;
+    let speaking = false;
+    let asked = false; // the reader tapped "I've finished"
+    setChecking(false);
+
+    const evaluate = () => {
+      if (run !== quranRun.current || !wanted.current) return;
+      const exp = expectedRef.current;
+      const o = { ...optsRef.current, strict: strictRef.current };
+      setSaid(now);
+      setSettled(queued === 0);
+      setChecking(queued > 0);
+      const tentative = queued > 0;
+      const result = align(now, exp, { ...o, tentative });
+      const finish = (a: typeof result) => {
+        if (!wanted.current || run !== quranRun.current) return;
+        wanted.current = false;
+        mic.current?.close(false);
+        mic.current = null;
+        setListening(false);
+        if (!now.length) return setError(NOTHING);
+        // Words never reached are left out, or were said but not made out.
+        finishRef.current?.(onlySure(a.status.map((s) => (s === "pending" ? "missed" : s))), a.heard);
+      };
+      if (endTimer.current) clearTimeout(endTimer.current);
+      if (!tentative && (asked || result.next >= exp.length)) finish(result);
+      else if (!tentative && result.status[exp.length - 1] === "wrong") {
+        endTimer.current = setTimeout(() => finish(align(now, exp, o)), GIVE_UP_MS);
+      } else if (!tentative && !speaking && now.filter((w) => w !== PAUSE).length >= exp.length * 0.6) {
+        endTimer.current = setTimeout(() => finish(align(now, exp, o)), QUIET_MS);
+      }
+    };
+    finishQuran.current = () => {
+      asked = true;
+      mic.current?.close(true); // sends what was still being said
+      mic.current = null;
+      evaluate();
+    };
+
+    try {
+      const opened = await openMic((p) => {
+        if (run !== quranRun.current) return;
+        queued++;
+        chain = chain.then(async () => {
+          const text = await hear(p.audio);
+          if (run !== quranRun.current) return;
+          queued--;
+          if (text === null) setError("Takrar could not check that part. Say it again.");
+          else {
+            const w = words(text);
+            if (w.length) {
+              now = p.paused ? [...now, ...w, PAUSE] : [...now, ...w];
+              setError(null);
+            }
+          }
+          evaluate();
+        });
+        evaluate();
+      }, (talking) => {
+        speaking = talking;
+        // Still reciting: do not end on them.
+        if (talking && endTimer.current) clearTimeout(endTimer.current);
+      });
+      // Stopped, or started again, while the browser was asking about the mic.
+      if (run !== quranRun.current || !wanted.current) return opened.close(false);
+      mic.current = opened;
+      setListening(true);
+    } catch {
+      wanted.current = false;
+      setError("Takrar needs the microphone to hear you. Allow it in your browser and try again.");
+    }
+  }, []);
+
   const start = useCallback(() => {
+    if (earReady() && earOn() && strictRef.current) return void startQuran();
+    setEngine("browser");
     const r = makeRecognition();
+    if (!r && earSupported() && strictRef.current) {
+      // No speech in this browser: get the Quran listener, then listen.
+      setError(null);
+      wanted.current = true;
+      setListening(true);
+      loadEar().then(
+        () => {
+          if (wanted.current) void startQuran();
+        },
+        () => {
+          wanted.current = false;
+          setListening(false);
+          setError("Could not get the Quran listener. Check the connection and try again.");
+        },
+      );
+      return;
+    }
     if (!r) {
       setError("This browser can't listen. Try Chrome, Edge or Safari, or tap each word to check yourself.");
       return;
@@ -191,16 +313,29 @@ export function useRecitation(
     } catch {
       setError("Could not start listening. Tap again.");
     }
-  }, []);
+  }, [startQuran]);
 
   useEffect(
     () => () => {
+      wanted.current = false;
       rec.current?.abort();
+      mic.current?.close(false);
       if (settleTimer.current) clearTimeout(settleTimer.current);
       if (endTimer.current) clearTimeout(endTimer.current);
     },
     [],
   );
+
+  // "I've finished": end here, whatever was or was not picked up. Words the
+  // browser's listener did not get are left for the reader to judge.
+  const finishNow = () => {
+    if (!wanted.current) return;
+    if (engine === "quran") return finishQuran.current?.();
+    const a = align(said, expected, { lead, cue });
+    stop();
+    if (!said.length) return setError(NOTHING);
+    finishRef.current?.(a.status.map((s) => (s === "ok" || s === "fixed" ? s : "unsure")), a.heard);
+  };
 
   const reset = useCallback(() => {
     carried.current = [];
@@ -208,7 +343,21 @@ export function useRecitation(
     setSaid([]);
   }, []);
 
-  return { start, stop, reset, listening, error, status, heardFor: heard, next, done, heard: said.slice(-6).join(" ") };
+  return {
+    start,
+    stop,
+    finishNow,
+    reset,
+    listening,
+    error,
+    status,
+    heardFor: heard,
+    next,
+    done,
+    engine,
+    checking: listening && checking,
+    heard: said.filter((w) => w !== PAUSE).slice(-6).join(" "),
+  };
 }
 
 export type { WordStatus };

@@ -25,6 +25,7 @@ import {
 import type { Chapter, Reciter, VersePayload } from "@/lib/types";
 import { useLoopPlayer } from "@/lib/useLoopPlayer";
 import { canListen, useRecitation } from "@/lib/useRecitation";
+import { earDownloaded, earOn, earSupported, loadEar, setEarOn, useEar } from "@/lib/quranEar";
 import { explain, type WordStatus } from "@/lib/arabic";
 import { splitPhrases } from "@/lib/phrases";
 import { track } from "@/lib/sync";
@@ -122,7 +123,14 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
   const nextKeyRef = useRef<string | null>(null);
   const goToRef = useRef<((key: string) => void) | null>(null);
   const wrongAt = (st: WordStatus) => st === "wrong" || st === "missed";
+  // Words Takrar could not make out: the reader says whether they were right.
+  const [ask, setAsk] = useState<{ status: WordStatus[]; heard: (string | null)[] } | null>(null);
   const onRecited = (status: WordStatus[], heard: (string | null)[]) => {
+    if (status.includes("unsure")) {
+      setAsk({ status, heard });
+      return;
+    }
+    setAsk(null);
     if (fix && final) {
       // Reciting a phrase back to fix it.
       const st = [...final.status];
@@ -199,8 +207,20 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
   );
   // When fixing, the reader may start a little before the phrase, and its
   // first word is shown as a cue.
-  const recitation = useRecitation(expected, finished, fix ? { lead: 8, cue: true } : {});
-  const listens = useMemo(() => canListen(), []);
+  // The same words in plain vowelled spelling, for the Quran listener to
+  // check letters and vowels against.
+  const vowelled = useMemo(() => {
+    const w = verse?.words.slice(fix ? fix.from - 1 : 0, fix ? fix.to : undefined) ?? [];
+    return w.length && w.every((x) => x.plain) ? w.map((x) => x.plain!) : undefined;
+  }, [verse, fix]);
+  const recitation = useRecitation(expected, finished, fix ? { lead: 8, cue: true, vowelled } : { vowelled });
+  const ear = useEar();
+  const canEar = useMemo(() => earSupported(), []);
+  // Downloaded before on this device: start it now, from the browser's store.
+  useEffect(() => {
+    if (canEar && earDownloaded() && earOn()) loadEar().catch(() => {});
+  }, [canEar]);
+  const listens = useMemo(() => canListen() || canEar, [canEar]);
   const stopListening = recitation.stop;
 
   useEffect(() => savePrefs(prefs), [prefs]);
@@ -241,6 +261,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
         setHints(new Set());
         setRevealed(new Set());
         setReciteResult(null);
+        setAsk(null);
         setFix(null);
         setFinal(null);
         // Reciting a page: carry straight on into the next ayah.
@@ -312,6 +333,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
     setReciting(false);
     setFix(null);
     setFinal(null);
+    setAsk(null);
     stopListening();
   }, [stopListening]);
 
@@ -322,6 +344,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
     setHints(new Set());
     setRevealed(new Set());
     setReciteResult(null);
+    setAsk(null);
     setFix(null);
     setFinal(null);
     recitingRef.current = true;
@@ -338,6 +361,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
     };
     player.stop();
     setHints(new Set([ph.from])); // the first word stays as a cue to start from
+    setAsk(null);
     setReciteResult(null);
     setFix({ from: ph.from, to: ph.to, tries: 0 });
     recitation.start();
@@ -350,6 +374,19 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
     player.play({ ...w, repeats: 1, gapMs: 0, rate }, () =>
       setTimeout(() => recitingRef.current && recitation.start(), 300),
     );
+  };
+
+  // The reader knows best: they said it right, whatever Takrar heard.
+  const saidRight = () => {
+    recitation.stop();
+    player.stop();
+    const n = fix ? fix.to - fix.from + 1 : (verse?.words.length ?? 0);
+    setHints(new Set());
+    onRecited(Array.from({ length: n }, () => "ok" as const), Array.from({ length: n }, () => null));
+  };
+  const sayAgain = () => {
+    setAsk(null);
+    recitation.start();
   };
 
   // Hear the phrase being fixed once, then try again.
@@ -559,9 +596,9 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
 
   // The mistake to explain: the newest one while reciting, else the first left.
   const mistakeNote = (() => {
-    if (!reciting || !listens || !verse) return null;
+    if (!reciting || !listens || !verse || ask) return null;
     const at = (pos: number, st: WordStatus, said: string | null) => {
-      const e = explain(st, said, verse.words[pos - 1]?.text ?? "");
+      const e = explain(st, said, verse.words[pos - 1]?.text ?? "", verse.words[pos - 1]?.plain);
       return e && { ...e, word: verse.words[pos - 1]?.text ?? "" };
     };
     const live = recitation.status;
@@ -733,6 +770,8 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
                         ? null
                         : !listens
                           ? revealed.has(w.position) ? "ok" : "pending"
+                          : ask && (!fix || inFix)
+                            ? ask.status[w.position - (fix ? fix.from : 1)]
                           : inFix
                             ? recitation.status[w.position - fix.from]
                             : final
@@ -750,6 +789,8 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
                           ? hints.has(w.position) ? "bg-gold-soft" : "bg-green-soft/70"
                           : rs === "fixed"
                             ? "bg-gold-soft"
+                            : rs === "unsure"
+                              ? "outline-1 outline-dashed outline-gold"
                             : rs === "wrong" || rs === "missed"
                               ? "word-wrong bg-wrong-soft text-wrong ring-1 ring-wrong/40"
                               : "";
@@ -759,7 +800,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
                           onClick={() => tapWord(w.position)}
                           aria-label={
                             rs && rs !== "pending"
-                              ? `Word ${w.position}: ${rs === "ok" ? "correct" : rs === "fixed" ? "corrected" : rs === "missed" ? "missed" : "mistake"}`
+                              ? `Word ${w.position}: ${rs === "ok" ? "correct" : rs === "fixed" ? "corrected" : rs === "missed" ? "missed" : rs === "unsure" ? "not heard clearly" : "mistake"}`
                               : rs === "pending"
                                 ? `Word ${w.position}: not recited yet`
                                 : `Word ${w.position}: ${w.meaning}`
@@ -977,6 +1018,8 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
                   <p className="font-display text-lg font-semibold leading-snug text-gold">
                     {!listens
                       ? "Recite, then tap to check"
+                      : ask
+                        ? "I could not hear that clearly"
                       : reciteResult
                         ? `${reciteResult.mistakes.length} ${reciteResult.mistakes.length === 1 ? "word" : "words"} to put right`
                         : fix
@@ -985,6 +1028,8 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
                             : fix.tries > 0
                               ? "Not yet. Say it once more"
                               : "Say this part again"
+                          : recitation.checking
+                            ? "Checking what you said…"
                           : recitation.listening
                             ? kids
                               ? "I'm listening. Go!"
@@ -1005,14 +1050,16 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
                       {recitation.heard}
                     </p>
                   ) : mistakeNote ? null : (
-                    <p className="truncate text-sm text-paper/75" dir={recitation.heard ? "rtl" : "ltr"}>
-                      {!listens
+                    <p className="truncate text-sm text-paper/75" dir={recitation.heard && !ask ? "rtl" : "ltr"}>
+                      {ask
+                        ? "Were the marked words right?"
+                        : !listens
                         ? "Your browser can't listen, so tap each hidden word after you say it."
                         : recitation.heard || (fix ? "The words hide again. Say them from memory." : "Words appear as you say them. Pause a moment after a word you're unsure of.")}
                     </p>
                   )}
                 </div>
-                {listens && !reciteResult && (
+                {listens && !reciteResult && !ask && (
                   <p className="shrink-0 pt-1 text-sm tabular-nums text-paper/70">
                     {recitation.next}/{expected.length}
                   </p>
@@ -1020,6 +1067,23 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
               </div>
             )}
             {recitation.error && <p className="mt-2 text-sm text-gold-soft">{recitation.error}</p>}
+            {recitation.listening && !ask && (
+              <button
+                type="button"
+                onClick={recitation.finishNow}
+                className="mt-2 min-h-10 rounded-full border border-paper/30 px-4 text-sm font-semibold hover:bg-paper/10"
+              >
+                I&apos;ve finished
+              </button>
+            )}
+            {!ask && (fix || (reciteResult && reciteResult.mistakes.length > 0)) && listens && (
+              <button type="button" onClick={saidRight} className="mt-2 min-h-10 rounded-full pr-3 text-sm text-paper/80 underline underline-offset-4 hover:text-paper">
+                I said it right
+              </button>
+            )}
+            {canEar && vowelled && !reciteResult && !ask && (
+              <EarNote ear={ear} on={recitation.engine === "quran" && recitation.listening} />
+            )}
           </div>
         )}
 
@@ -1039,7 +1103,19 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
             </>
           ) : reciting ? (
             <>
-              {reciteResult && reciteResult.mistakes.length > 0 && listens ? (
+              {ask ? (
+                <>
+                  <button
+                    onClick={saidRight}
+                    className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-gold px-3 text-sm font-semibold text-night"
+                  >
+                    <Check className="h-4 w-4" /> Yes, right
+                  </button>
+                  <button onClick={sayAgain} className="flex min-h-12 items-center gap-2 rounded-full border border-paper/25 px-3 text-sm hover:bg-paper/10">
+                    <Mic className="h-4 w-4" /> Say it again
+                  </button>
+                </>
+              ) : reciteResult && reciteResult.mistakes.length > 0 && listens ? (
                 <button
                   onClick={() => startFix(reciteResult.mistakes[0])}
                   className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-gold px-3 text-sm font-semibold text-night sm:text-base"
@@ -1055,7 +1131,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
                   <Square className="h-4 w-4" /> Stop
                 </button>
               )}
-              {fix || (reciteResult && reciteResult.mistakes.length > 0) ? (
+              {!ask && (fix || (reciteResult && reciteResult.mistakes.length > 0)) ? (
                 <button
                   onClick={() => {
                     if (!fix && reciteResult) {
@@ -1070,7 +1146,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
                   <Headphones className="h-4 w-4" /> Hear it
                 </button>
               ) : (
-                listens && !reciteResult && (
+                listens && !reciteResult && !ask && (
                   <button
                     onClick={() => setHints((h) => new Set(h).add(recitation.next + 1))}
                     className="flex min-h-12 items-center gap-2 rounded-full border border-paper/25 px-3 text-sm hover:bg-paper/10"
@@ -1079,7 +1155,7 @@ export default function LoopStudio({ start }: { start: LoopStart }) {
                   </button>
                 )
               )}
-              {fix && !recitation.listening && !player.playing && (
+              {fix && !ask && !recitation.listening && !player.playing && (
                 <button
                   onClick={() => recitation.start()}
                   className="flex min-h-12 items-center gap-2 rounded-full border border-paper/25 px-3 text-sm hover:bg-paper/10"
@@ -1249,6 +1325,55 @@ function Chips({
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+// What the Quran listener is doing, and the button to get it the first time.
+function EarNote({ ear, on }: { ear: ReturnType<typeof useEar>; on: boolean }) {
+  const toggle = (label: string, value: boolean) => (
+    <button type="button" onClick={() => setEarOn(value)} className="min-h-9 font-semibold text-gold underline underline-offset-4">
+      {label}
+    </button>
+  );
+  if (ear.status === "ready" && !ear.on)
+    return <p className="mt-2 text-xs text-paper/65">Letter and vowel check is off. {toggle("Turn it on for the next try", true)}</p>;
+  if (on)
+    return (
+      <p className="mt-2 text-xs leading-relaxed text-paper/65">
+        Letter and vowel check on. Recite slowly and clearly, then pause: words show when you stop. It does not judge tajweed.{" "}
+        {toggle("Turn off", false)}
+      </p>
+    );
+  if (ear.status === "ready") return <p className="mt-2 text-xs text-paper/65">Letter and vowel check ready. It starts on your next try.</p>;
+  if (ear.status === "loading")
+    return (
+      <div className="mt-2">
+        <p className="text-xs text-paper/70">
+          Getting the Quran listener… {ear.mb} of {ear.totalMb} MB. Keep reciting meanwhile.
+        </p>
+        <div className="mt-1 h-1 overflow-hidden rounded-full bg-paper/15">
+          <div className="h-full rounded-full bg-gold transition-[width]" style={{ width: `${ear.percent}%` }} />
+        </div>
+      </div>
+    );
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-paper/70">
+      <span>
+        {ear.status === "error"
+          ? "Could not get the Quran listener. Check the connection."
+          : "Want your letters and vowels (i'rab) checked too? Get the Quran listener. It runs on your phone."}
+      </span>
+      <button
+        type="button"
+        onClick={() => {
+          setEarOn(true);
+          loadEar().catch(() => {});
+        }}
+        className="rounded-full border border-gold/50 px-3 py-1 font-semibold text-gold hover:bg-gold/10"
+      >
+        {ear.status === "error" ? "Try again" : `Get it (${ear.totalMb} MB, once)`}
+      </button>
     </div>
   );
 }

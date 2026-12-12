@@ -7,6 +7,7 @@ type QfWord = {
   position: number;
   char_type_name: string;
   text_uthmani: string;
+  text_imlaei?: string;
   translation?: { text: string };
   transliteration?: { text: string | null };
 };
@@ -56,7 +57,7 @@ export async function GET(request: Request) {
 
     const [{ verse }, audio] = await Promise.all([
       qf<QfVerse>(
-        `/verses/by_key/${key}?words=true&word_fields=text_uthmani&translations=${lang.translation}&language=${wordLang}`,
+        `/verses/by_key/${key}?words=true&word_fields=text_uthmani,text_imlaei&translations=${lang.translation}&language=${wordLang}`,
       ),
       // Not every reciter has every surah: fall back to the default reciter.
       audioFor(reciter)
@@ -81,6 +82,7 @@ export async function GET(request: Request) {
         .map((w) => ({
           position: w.position,
           text: w.text_uthmani,
+          plain: w.text_imlaei ?? "",
           meaning: w.translation?.text ?? "",
           sound: w.transliteration?.text ?? "",
         })),

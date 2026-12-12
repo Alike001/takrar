@@ -3,6 +3,7 @@ export type Word = {
   text: string; // Uthmani script
   meaning: string; // word-by-word meaning
   sound: string; // transliteration, for readers still learning the letters
+  plain?: string; // the same word in plain, fully vowelled spelling, to check recitation against
 };
 
 export type VersePayload = {

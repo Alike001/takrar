@@ -69,7 +69,114 @@ export function sameWord(said: string, expected: string) {
   return c <= allowed;
 }
 
-export type WordStatus = "pending" | "ok" | "fixed" | "wrong" | "missed";
+// ---- Strict checking, for the Quran listening model -------------------
+// The on-device model was trained on Quran recitation and writes what it
+// hears in plain, fully vowelled spelling. So it can be held to the letters
+// exactly, and its vowels compared with the ayah's.
+
+export const PAUSE = "⏸"; // marks where the reader stopped for breath
+
+// One word of the ayah in its vowelled spelling, ready to compare: without
+// pause signs, and with two-part words (يَا أَيُّهَا) written as one.
+export const plainWord = (w: string) => w.replace(/[\u06D6-\u06ED\u200F\s]/g, "");
+
+// The listener writes يَا أَيُّهَا as two words where the ayah counts one. Put
+// such pairs back together so they line up.
+function joinPairs(said: string[], target: string[]) {
+  const whole = new Set(target.map(normalize));
+  const out: string[] = [];
+  for (let n = 0; n < said.length; n++) {
+    // Two parts, or three (يَا ابْنَ أُمَّ).
+    const size = [3, 2].find((k) => {
+      const parts = said.slice(n, n + k);
+      return parts.length === k && parts.every((x) => normalize(x)) && whole.has(normalize(parts.join("")));
+    });
+    out.push(said.slice(n, n + (size ?? 1)).join(""));
+    n += (size ?? 1) - 1;
+  }
+  return out;
+}
+
+// Letters may differ only in how a long alef is written (داود / داوود).
+function alefCost(a: string, b: string) {
+  const row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let j = 1; j <= b.length; j++) row[j] = row[j - 1] + (b[j - 1] === "ا" ? 0.4 : 1);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = row[0];
+    row[0] += a[i - 1] === "ا" ? 0.4 : 1;
+    for (let j = 1; j <= b.length; j++) {
+      const tmp = row[j];
+      row[j] = Math.min(row[j] + (a[i - 1] === "ا" ? 0.4 : 1), row[j - 1] + (b[j - 1] === "ا" ? 0.4 : 1), prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = tmp;
+    }
+  }
+  return row[b.length];
+}
+
+export function sameLetters(said: string, expected: string) {
+  const a = normalize(said);
+  const b = normalize(expected);
+  if (!a || !b) return false;
+  return a === b || alefCost(a, b) <= 0.4;
+}
+
+const VOWEL_NAME: Record<string, string> = {
+  "\u064E": "fatha",
+  "\u064F": "damma",
+  "\u0650": "kasra",
+  "\u0652": "sukun",
+  "\u064B": "fathatan",
+  "\u064C": "dammatan",
+  "\u064D": "kasratan",
+};
+
+// Each letter of a vowelled word with its vowel and whether it is doubled.
+function lettersOf(word: string) {
+  const out: { ch: string; vowel: string | null; shadda: boolean }[] = [];
+  for (const c of word) {
+    if (/[ء-ي]/.test(c) || c === "ٱ") out.push({ ch: normalize(c) || c, vowel: null, shadda: false });
+    else if (c === "\u0651" && out.length) out[out.length - 1].shadda = true;
+    else if (VOWEL_NAME[c] && out.length) out[out.length - 1].vowel = VOWEL_NAME[c];
+  }
+  return out;
+}
+
+export type VowelSlip = { letter: string; said: string | null; expected: string | null; kind: "vowel" | "shadda" };
+
+// Where the vowels of a word said with the right letters differ from the
+// ayah's. The last letter is left alone before a pause: stopping on a word
+// changes its ending, and that is correct.
+export function vowelSlip(said: string, expected: string, atPause: boolean): VowelSlip | null {
+  const a = lettersOf(said);
+  const b = lettersOf(expected);
+  if (a.length !== b.length || a.some((x, i) => x.ch !== b[i].ch)) return null;
+  const n = atPause ? b.length - 1 : b.length;
+  for (let i = 0; i < n; i++) {
+    const x = a[i];
+    const y = b[i];
+    // A word's first letter is only doubled by the word before it (يَكُن لَّهُ).
+    if (i > 0 && x.shadda !== y.shadda && x.vowel && y.vowel) return { letter: y.ch, said: null, expected: null, kind: "shadda" };
+    if (x.vowel && y.vowel && x.vowel !== y.vowel && x.vowel !== "sukun" && y.vowel !== "sukun")
+      return { letter: y.ch, said: x.vowel, expected: y.vowel, kind: "vowel" };
+  }
+  return null;
+}
+
+// "unsure": not heard clearly enough to judge, so the reader decides.
+export type WordStatus = "pending" | "ok" | "fixed" | "wrong" | "missed" | "unsure";
+
+// The Quran listener follows trained reciters almost perfectly, but can badly
+// mishear an ordinary reader on a phone. So a mistake is only called when
+// enough of the ayah was heard exactly; otherwise Takrar says it is not sure.
+// Tried on 43 learners' recitations that people had marked correct: judging
+// every word accused 33 of them, judging only when sure accused 2.
+const SURE_SHARE = 0.6;
+
+export function onlySure(status: WordStatus[]): WordStatus[] {
+  const right = status.filter((s) => s === "ok" || s === "fixed").length;
+  if (status.length >= 3 && right / status.length >= SURE_SHARE) return status;
+  return status.map((s) => (s === "wrong" || s === "missed" ? "unsure" : s));
+}
 
 export type Alignment = {
   status: WordStatus[];
@@ -82,6 +189,9 @@ export type AlignOptions = {
   tentative?: boolean; // the last word may still be mid-speech
   lead?: number; // words before the start that may be ignored (the end of the last ayah, a basmala)
   cue?: boolean; // the first word is shown as a cue, so starting after it is fine
+  // Hold the reader to the exact letters and vowels (the Quran listening
+  // model). `vowelled` is the ayah in plain vowelled spelling, word by word.
+  strict?: { vowelled: string[] };
 };
 
 // What readers often say before an ayah: the isti'adha and the basmala.
@@ -94,7 +204,11 @@ const OPENINGS = ["أعوذ", "بالله", "من", "الشيطان", "الرج�
 // A reader who slips may go back a few words and say them again: that puts
 // the slip right, the way a teacher would accept it.
 export function align(said: string[], expected: string[], opts: AlignOptions | boolean = {}): Alignment {
-  const { tentative = false, lead = 0, cue = false } = typeof opts === "boolean" ? { tentative: opts } : opts;
+  const { tentative = false, lead = 0, cue = false, strict } = typeof opts === "boolean" ? { tentative: opts } : opts;
+  // In strict mode the words are compared with the vowelled spelling.
+  const target = strict ? strict.vowelled : expected;
+  if (strict) said = joinPairs(said, target);
+  const same = (w: string, k: number) => (strict ? sameLetters(w, target[k]) : sameWord(w, target[k]));
   const status: WordStatus[] = expected.map(() => "pending");
   const heard: (string | null)[] = expected.map(() => null);
   const right = (k: number) => {
@@ -106,18 +220,26 @@ export function align(said: string[], expected: string[], opts: AlignOptions | b
   for (let n = 0; n < said.length; n++) {
     const w = said[n];
     if (!normalize(w)) continue; // a pause mark or stray symbol
+    const atPause = said[n + 1] === PAUSE || (n === said.length - 1 && !tentative);
     const last = tentative && n === said.length - 1;
     if (i >= expected.length) break;
-    if (sameWord(w, expected[i])) {
-      right(i);
+    if (same(w, i)) {
+      const slip = strict && vowelSlip(w, target[i], atPause);
+      if (slip && status[i] !== "fixed") {
+        status[i] = "wrong";
+        heard[i] = w;
+      } else {
+        right(i);
+        heard[i] = slip ? heard[i] : null;
+      }
       i++;
       matched++;
-    } else if (i + 1 < expected.length && sameWord(w, expected[i + 1])) {
+    } else if (i + 1 < expected.length && same(w, i + 1)) {
       if (status[i] === "pending") status[i] = cue && i === 0 && matched === 0 ? "ok" : "missed";
       right(i + 1);
       i += 2;
       matched++;
-    } else if (i + 2 < expected.length && sameWord(w, expected[i + 2])) {
+    } else if (i + 2 < expected.length && same(w, i + 2)) {
       for (const k of [i, i + 1]) if (status[k] === "pending") status[k] = "missed";
       right(i + 2);
       i += 3;
@@ -131,7 +253,7 @@ export function align(said: string[], expected: string[], opts: AlignOptions | b
       // Going back to say a few words again?
       let back = -1;
       for (let j = i - 1; j >= Math.max(0, i - 5); j--) {
-        if (sameWord(w, expected[j])) {
+        if (same(w, j)) {
           back = j;
           break;
         }
@@ -152,9 +274,22 @@ export function align(said: string[], expected: string[], opts: AlignOptions | b
 }
 
 // A short, kind explanation of a mistake, for the reader to fix it.
-export function explain(status: WordStatus, said: string | null, expected: string) {
+const SOUND: Record<string, string> = { fatha: "fatha (a)", damma: "damma (u)", kasra: "kasra (i)", fathatan: "fathatan (-an)", dammatan: "dammatan (-un)", kasratan: "kasratan (-in)", sukun: "sukun" };
+
+export function explain(status: WordStatus, said: string | null, expected: string, vowelled?: string) {
   if (status === "missed") return { why: "You skipped this word.", tip: "Say it in its place." };
   if (status !== "wrong" || !said) return null;
+  // The right letters with a different vowel or a missing shadda.
+  if (vowelled && sameLetters(said, vowelled)) {
+    const v = vowelSlip(said, vowelled, false);
+    if (v?.kind === "shadda")
+      return { why: `You said «${said}»: the letters are right, but «${v.letter}» is doubled (shadda).`, tip: "Hold that letter a little, then say the word again." };
+    if (v)
+      return {
+        why: `You said «${said}»: the letters are right, but «${v.letter}» has a ${SOUND[v.expected ?? ""] ?? v.expected}, not a ${SOUND[v.said ?? ""] ?? v.said}.`,
+        tip: `Say it again as «${vowelled}».`,
+      };
+  }
   const a = normalize(said);
   const b = normalize(expected);
   if (a && b.startsWith(a)) return { why: `You said «${said}»: the word stops too early.`, tip: "Say the whole word." };
