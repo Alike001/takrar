@@ -97,6 +97,10 @@ Keys come from [dev-console.quran.foundation](https://dev-console.quran.foundati
 - Quran text, translations, word timings and recitations: the [Quran Foundation](https://quran.foundation).
 - Quran listener: [quran-asr-tiny](https://huggingface.co/Abdou/quran-asr-tiny) by Abdeladim Fadheli (MIT), in `models/quran-asr-tiny`.
 
+## Licence
+
+Open source under the [MIT licence](LICENSE). The Quran text, translations, timings and audio belong to their owners and are fetched from the Quran Foundation APIs, not stored in this repo. The speech model in `models/quran-asr-tiny` has its own MIT licence.
+
 ## Made by
 
-**Hammed Ali Oyeleye** · [@IamAlikeX](https://x.com/IamAlikeX). Built during BuildGood week, 7–13 December 2026.
+**Hammed Ali Oyeleye** · [@IamAlikeX](https://x.com/IamAlikeX). Built during BuildGood week, 7–13 December 2026. [Launch post on X](https://x.com/IamAlikeX/status/2132223076024881463).
