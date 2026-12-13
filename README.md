@@ -6,7 +6,7 @@
 
 A free Quran memorisation companion: loop the one line you keep forgetting, then recite it from memory and be corrected, like reciting to a teacher.
 
-**[Open Takrar →](https://takrar.vercel.app)** · BuildGood, Ramadan Global Buildathon 2026 · **Quran track**
+**[Open Takrar →](https://takrar.vercel.app)** · **[Watch the 3-minute demo ▶](https://youtu.be/_Xv3wKLSS3I)** · BuildGood, Ramadan Global Buildathon 2026 · **Quran track**
 
 </div>
 
