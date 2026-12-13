@@ -95,7 +95,7 @@ export function wakeListener() {
 // What the listener heard in this audio. Throws when the server can't be reached.
 export async function hear(audio: Float32Array, signal?: AbortSignal): Promise<Heard> {
   const body = await encode(audio);
-  const res = await fetch("/api/listen", { method: "POST", body, signal, headers: { "content-type": "application/octet-stream" } });
+  const res = await fetch("/api/listen", { method: "POST", body, signal: signal ?? AbortSignal.timeout(10_000), headers: { "content-type": "application/octet-stream" } });
   if (!res.ok) throw new Error(`listen ${res.status}`);
   return unpack(new Uint8Array(await res.arrayBuffer()));
 }
