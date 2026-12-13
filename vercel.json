@@ -1,0 +1,5 @@
+{
+  "functions": {
+    "src/app/api/listen/route.ts": { "regions": ["lhr1"] }
+  }
+}

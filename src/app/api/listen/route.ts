@@ -3,8 +3,6 @@ import { fromMuLaw, listen } from "@/lib/listener.server";
 // The Quran listener. The phone sends a stretch of recitation (16 kHz,
 // μ-law); back come the letters' likelihoods. Nothing is stored.
 export const maxDuration = 30;
-// Close to West Africa and Europe: most of the wait is the trip, not the model.
-export const preferredRegion = "lhr1";
 
 const MAX_BYTES = 16000 * 20; // 20 seconds
 
