@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PAUSE, align, normalize, type AlignOptions, type Alignment, type WordStatus } from "./arabic";
 import { confirm, join, read, type Heard } from "./ctc";
-import { hear, listenerSupported, openMic } from "./listener";
+import { hear, listenerSupported, openMic, wakeListener } from "./listener";
 
 // The browser's own speech recognition (Chrome, Edge, Safari). Not in every
 // browser's type definitions, so it is described here.
@@ -348,6 +348,12 @@ export function useRecitation(
       });
     startBrowser();
   }, [startServer, startBrowser]);
+
+  // Wake the listener on Takrar's server now, so it is ready when the
+  // reader presses Recite.
+  useEffect(() => {
+    if (listenerSupported()) wakeListener();
+  }, []);
 
   useEffect(
     () => () => {

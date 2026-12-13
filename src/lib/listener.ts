@@ -26,9 +26,76 @@ function toMuLaw(audio: Float32Array) {
   return out;
 }
 
+// Opus, the voice codec used for calls: about a tenth the size of plain
+// audio, so updates reach the server quickly even on a weak connection.
+const OPUS: AudioEncoderConfig = { codec: "opus", sampleRate: 16000, numberOfChannels: 1, bitrate: 32000 };
+let opusOk: Promise<boolean> | null = null;
+const canOpus = () =>
+  (opusOk ??=
+    typeof AudioEncoder === "undefined" || typeof AudioData === "undefined"
+      ? Promise.resolve(false)
+      : AudioEncoder.isConfigSupported(OPUS).then(
+          (r) => !!r.supported,
+          () => false,
+        ));
+
+async function toOpus(audio: Float32Array) {
+  const packets: Uint8Array[] = [];
+  let failed: unknown = null;
+  const enc = new AudioEncoder({
+    output: (chunk) => {
+      const b = new Uint8Array(chunk.byteLength);
+      chunk.copyTo(b);
+      packets.push(b);
+    },
+    error: (e) => {
+      failed = e;
+    },
+  });
+  enc.configure(OPUS);
+  const data = new AudioData({ format: "f32-planar", sampleRate: 16000, numberOfFrames: audio.length, numberOfChannels: 1, timestamp: 0, data: new Float32Array(audio) });
+  enc.encode(data);
+  data.close();
+  await enc.flush();
+  enc.close();
+  if (failed || !packets.length) throw failed ?? new Error("no opus");
+  const size = 4 + packets.reduce((a, p) => a + 2 + p.length, 0);
+  const out = new Uint8Array(size);
+  out.set([79, 80, 85, 83]); // "OPUS"
+  let o = 4;
+  for (const p of packets) {
+    out[o] = p.length >> 8;
+    out[o + 1] = p.length & 0xff;
+    out.set(p, o + 2);
+    o += 2 + p.length;
+  }
+  return out;
+}
+
+async function encode(audio: Float32Array) {
+  if (await canOpus()) {
+    try {
+      return await toOpus(audio);
+    } catch {
+      opusOk = Promise.resolve(false);
+    }
+  }
+  return toMuLaw(audio);
+}
+
+// Wake the listener before the reader starts, so the first words are quick.
+let woken = 0;
+export function wakeListener() {
+  if (Date.now() - woken < 60_000) return;
+  woken = Date.now();
+  void canOpus();
+  fetch("/api/listen", { method: "POST", body: new Uint8Array(4000).fill(0xff) }).catch(() => {});
+}
+
 // What the listener heard in this audio. Throws when the server can't be reached.
 export async function hear(audio: Float32Array, signal?: AbortSignal): Promise<Heard> {
-  const res = await fetch("/api/listen", { method: "POST", body: toMuLaw(audio), signal, headers: { "content-type": "application/octet-stream" } });
+  const body = await encode(audio);
+  const res = await fetch("/api/listen", { method: "POST", body, signal, headers: { "content-type": "application/octet-stream" } });
   if (!res.ok) throw new Error(`listen ${res.status}`);
   return unpack(new Uint8Array(await res.arrayBuffer()));
 }

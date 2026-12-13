@@ -1,6 +1,7 @@
 import "server-only";
 import path from "node:path";
 import * as ort from "onnxruntime-node";
+import { OpusDecoder } from "opus-decoder";
 import { STEP } from "./ctc";
 
 // The Quran listener: quran-asr-tiny (MIT), a small model trained only on
@@ -117,8 +118,36 @@ function model() {
   return session;
 }
 
+// What the phone sends: Opus packets (a voice codec, about a tenth the size,
+// so it travels fast on a weak connection), or μ-law bytes from browsers
+// that can't encode Opus. Opus starts with "OPUS", then each packet as a
+// 2-byte length and its bytes.
+export async function samples(body: Uint8Array) {
+  if (body.length > 4 && String.fromCharCode(...body.subarray(0, 4)) === "OPUS") return fromOpus(body.subarray(4));
+  return fromMuLaw(body);
+}
+
+async function fromOpus(body: Uint8Array) {
+  const frames: Uint8Array[] = [];
+  for (let o = 0; o + 2 <= body.length; ) {
+    const len = (body[o] << 8) | body[o + 1];
+    o += 2;
+    if (len === 0 || o + len > body.length) break;
+    frames.push(body.subarray(o, o + len));
+    o += len;
+  }
+  const decoder = new OpusDecoder({ sampleRate: 16000, channels: 1 });
+  await decoder.ready;
+  try {
+    const { channelData } = decoder.decodeFrames(frames);
+    return channelData[0] ?? new Float32Array(0);
+  } finally {
+    decoder.free();
+  }
+}
+
 // μ-law bytes (what the phone sends, half the size of 16-bit audio) to samples.
-export function fromMuLaw(bytes: Uint8Array) {
+function fromMuLaw(bytes: Uint8Array) {
   const out = new Float32Array(bytes.length);
   for (let i = 0; i < bytes.length; i++) {
     const u = ~bytes[i] & 0xff;
