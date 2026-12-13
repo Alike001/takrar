@@ -23,6 +23,7 @@ export function useLoopPlayer(audioUrl: string | null) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const frameRef = useRef<number | null>(null);
   const gapRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const backupRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const runRef = useRef(0); // invalidates an old loop when a new one starts
 
   const [playing, setPlaying] = useState(false);
@@ -34,6 +35,7 @@ export function useLoopPlayer(audioUrl: string | null) {
   const clearTimers = () => {
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
     if (gapRef.current !== null) clearTimeout(gapRef.current);
+    clearTimeout(backupRef.current);
     frameRef.current = null;
     gapRef.current = null;
   };
@@ -97,6 +99,9 @@ export function useLoopPlayer(audioUrl: string | null) {
           audio.currentTime = target;
         });
 
+      // Where the playhead was, and since when, to notice audio that stopped
+      // by itself at the very end of the file (the last ayah of a surah).
+      let last = { at: -1, since: Date.now() };
       const startRound = async () => {
         if (run !== runRef.current) return;
         setLoading(true);
@@ -114,18 +119,25 @@ export function useLoopPlayer(audioUrl: string | null) {
           return;
         }
         setLoading(false);
+        last = { at: -1, since: Date.now() };
         watch();
       };
 
       const watch = () => {
+        // One check at a time, whichever of the two timers fires first.
+        if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+        frameRef.current = null;
+        clearTimeout(backupRef.current);
         if (run !== runRef.current) return;
         const now = audio.currentTime * 1000;
+        if (now !== last.at) last = { at: now, since: Date.now() };
+        const stuckAtEnd = now >= settings.endMs - 600 * settings.rate && Date.now() - last.since > 1000;
         setPositionMs(now);
         // Fade the last few milliseconds so the cut is soft (ignored on iOS,
         // where the early stop alone keeps the next word out).
         const left = stopAt - now;
         if (left < FADE_MS) audio.volume = Math.max(0, Math.min(1, left / FADE_MS));
-        if (now >= stopAt) {
+        if (now >= stopAt || audio.ended || stuckAtEnd) {
           audio.pause();
           audio.volume = 1;
           done += 1;
@@ -141,6 +153,8 @@ export function useLoopPlayer(audioUrl: string | null) {
           return;
         }
         frameRef.current = requestAnimationFrame(watch);
+        // Animation frames stop in a background tab; keep checking anyway.
+        backupRef.current = setTimeout(watch, 250);
       };
 
       await startRound();

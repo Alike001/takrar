@@ -42,8 +42,8 @@
   background-color: #04140f;
   box-shadow: 0 0 0 1px rgb(214 179 102 / 0.18);
 }
-/* Kids mode: a bright sky, sunny gold and a round, friendly font, in day
-   and night alike, so a child sees at once that this is their space */
+/* Kids mode: a bright sky, sunny gold and a round, friendly font, so a
+   child sees at once that this is their space (a starry sky at night) */
 html[data-kids] {
   --night: #3b2f9e;
   --parchment: #e7f3ff;
@@ -84,6 +84,47 @@ html[data-kids] .frame-illuminated {
   background: linear-gradient(135deg, #fff3c4, #ffe0ec 55%, #dcd8ff);
   box-shadow: 0 6px 0 rgb(47 42 134 / 0.12);
 }
+/* Kids mode at night: a starry indigo sky, a gold moon, soft cream letters */
+html[data-kids][data-theme="night"] {
+  --night: #1b1550;
+  --parchment: #120e3a;
+  --paper: #221c5c;
+  --ink: #f6f1ff;
+  --muted: #b9b3e6;
+  --green: #fff1c9;
+  --green-soft: #2f2875;
+  --gold: #ffc24d;
+  --gold-soft: #4a3a1c;
+  --wrong: #ff9a8a;
+  --wrong-soft: #4a1f2a;
+  color-scheme: dark;
+}
+html[data-kids][data-theme="night"] body {
+  background:
+    radial-gradient(circle at 12% 8%, #fff3b0 0 2px, transparent 3px) 0 0 / 120px 120px,
+    radial-gradient(circle at 70% 40%, #ffffff 0 1.5px, transparent 2.5px) 0 0 / 90px 90px,
+    radial-gradient(circle at 40% 75%, #cfc8ff 0 1px, transparent 2px) 0 0 / 70px 70px,
+    linear-gradient(#0d0a33, #1b1550 45%, #2a1f5e);
+  background-attachment: fixed;
+}
+html[data-kids][data-theme="night"] .pattern-night {
+  --paper: #fff8e6;
+  --green: #1b1550;
+  background-color: #2f2690;
+}
+html[data-kids][data-theme="night"] .kids-hero {
+  background: linear-gradient(135deg, #2f2690, #3d2a7a 55%, #1f3a7a);
+  box-shadow: 0 6px 0 rgb(0 0 0 / 0.25);
+}
+html[data-kids][data-theme="night"] .frame-illuminated {
+  border-color: #ffc24d;
+  box-shadow: 0 6px 0 rgb(255 194 77 / 0.5);
+}
+html[data-kids][data-theme="night"] .kid-phrase:nth-child(4n + 1) { background: #4a2550; }
+html[data-kids][data-theme="night"] .kid-phrase:nth-child(4n + 2) { background: #1f4a45; }
+html[data-kids][data-theme="night"] .kid-phrase:nth-child(4n + 3) { background: #233a6e; }
+html[data-kids][data-theme="night"] .kid-phrase:nth-child(4n + 4) { background: #4a3d1c; }
+
 /* Each phrase gets its own soft colour, so a child can see the parts */
 html[data-kids] .kid-phrase:nth-child(4n + 1) { background: #ffe3ec; }
 html[data-kids] .kid-phrase:nth-child(4n + 2) { background: #dcf5e6; }

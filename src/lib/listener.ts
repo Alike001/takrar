@@ -39,10 +39,10 @@ const RATE = 16000;
 const FRAME = 320; // 20 ms
 const END_SILENCE_MS = 650; // a pause this long ends a phrase
 const MIN_SPEECH_MS = 250;
-const LONG_PHRASE_MS = 5000; // after this, cut at the next short gap between words
+const LONG_PHRASE_MS = 3000; // after this, cut at the next short gap between words
 const SHORT_GAP_MS = 160;
 const MAX_PHRASE_MS = 10000; // keep each piece small for the phone to send
-const PARTIAL_MS = 900; // while speaking, send what was said so far this often
+const PARTIAL_MS = 500; // while speaking, send what was said so far this often
 const PREROLL = 8; // frames kept from before the voice starts (160 ms)
 
 export type Phrase = { audio: Float32Array; paused: boolean }; // paused: the reader stopped here
