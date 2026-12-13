@@ -157,20 +157,34 @@ export function useRecitation(
 
     const evaluate = () => {
       if (!live()) return;
-      const parts = finals.filter((x): x is Heard => !!x);
-      const h = join(partial ? [...parts, partial.h] : parts);
-      const words = read(h);
+      const all = finals.filter((x): x is Heard => !!x);
       const exp = expectedRef.current;
       const tentative = inFlight > 0 || !!partial || speaking;
-      let a = confirm(h, align(words, exp, { ...optsRef.current, letters: true, tentative }), exp);
-      if (partial) {
-        // Words still being said can turn a word green, but never red:
-        // a word cut off mid-way looks like a mistake until it is finished.
-        const sure = read(join(parts)).length;
-        a = { ...a, status: a.status.map((s, k) => ((s === "wrong" || s === "missed") && (a.at[k] ?? a.said.length) >= sure ? "pending" : s)) };
-        const first = a.status.findIndex((s) => s === "pending");
-        if (first >= 0 && first < a.next) a = { ...a, next: first };
+      const judgeFrom = (start: number) => {
+        const parts = all.slice(start);
+        const h = join(partial ? [...parts, partial.h] : parts);
+        const words = read(h);
+        let a = confirm(h, align(words, exp, { ...optsRef.current, letters: true, tentative }), exp);
+        if (partial) {
+          // Words still being said can turn a word green, but never red:
+          // a word cut off mid-way looks like a mistake until it is finished.
+          const sure = read(join(parts)).length;
+          a = { ...a, status: a.status.map((s, k) => ((s === "wrong" || s === "missed") && (a.at[k] ?? a.said.length) >= sure ? "pending" : s)) };
+          const first = a.status.findIndex((s) => s === "pending");
+          if (first >= 0 && first < a.next) a = { ...a, next: first };
+        }
+        const good = a.status.filter((s) => s === "ok" || s === "fixed").length;
+        const bad = a.status.filter((s) => s === "wrong" || s === "missed").length;
+        return { a, words, parts, score: good - 2 * bad };
+      };
+      // A reader who slips and starts the ayah again is judged on the fresh
+      // start, so a mistake they have already put right is not held against them.
+      let best = judgeFrom(0);
+      for (let start = 1; start < all.length + (partial ? 1 : 0); start++) {
+        const c = judgeFrom(start);
+        if (c.score > best.score) best = c;
       }
+      const { a, words, parts } = best;
       // Show what was heard once each phrase is finished, not half-words.
       setSaid(partial ? read(join(parts)) : words);
       setServed(a);
