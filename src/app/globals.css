@@ -131,6 +131,14 @@ html[data-kids] .kid-phrase:nth-child(4n + 2) { background: #dcf5e6; }
 html[data-kids] .kid-phrase:nth-child(4n + 3) { background: #dfeeff; }
 html[data-kids] .kid-phrase:nth-child(4n + 4) { background: #fff0c4; }
 
+/* Dropdown lists (reciter, language, surah) take the page's colours, so
+   they stay readable in night mode and in Kids mode */
+select option,
+select optgroup {
+  background-color: var(--paper);
+  color: var(--ink);
+}
+
 [data-theme="night"] .theme-day-only,
 :root:not([data-theme="night"]) .theme-night-only {
   display: none;
